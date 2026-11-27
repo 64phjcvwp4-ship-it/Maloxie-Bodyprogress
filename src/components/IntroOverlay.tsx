@@ -5,6 +5,7 @@ import { AppButton } from './ui/app-button';
 
 interface IntroOverlayProps {
   isOpen: boolean;
+  reducedEffects?: boolean;
   onComplete: () => void;
 }
 
@@ -23,7 +24,11 @@ interface ShardSpec {
   delay: number;
 }
 
-export const IntroOverlay: React.FC<IntroOverlayProps> = ({ isOpen, onComplete }) => {
+export const IntroOverlay: React.FC<IntroOverlayProps> = ({
+  isOpen,
+  reducedEffects = false,
+  onComplete,
+}) => {
   const [phase, setPhase] = useState<'reveal' | 'scatter' | 'exit'>('reveal');
 
   const shards = useMemo<ShardSpec[]>(() => {
@@ -70,11 +75,12 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({ isOpen, onComplete }
     setPhase('reveal');
 
     const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      reducedEffects ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     if (prefersReduced) {
-      const quickTimer = setTimeout(() => onComplete(), 900);
+      const quickTimer = setTimeout(() => onComplete(), reducedEffects ? 150 : 900);
       return () => clearTimeout(quickTimer);
     }
 
@@ -113,34 +119,36 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({ isOpen, onComplete }
 
           {/* Center Stage: Glass Slab Logo + Brand */}
           <div className="relative z-10 flex flex-col items-center justify-center px-6">
-            {/* Glass Slab Logo */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.88, y: 12 }}
-              animate={
-                phase === 'reveal'
-                  ? { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
-                  : { opacity: 0, scale: 1.38, y: -24, filter: 'blur(10px)' }
-              }
-              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-              className="w-64 h-64 sm:w-80 sm:h-80 relative"
-            >
-              <GlassSlabLogo
-                logo="/assets/aistudio/IMG_4277_e1118095.jpeg"
-                colorPreset="oceanDark"
-                backgroundColor="transparent"
-                clearGlass={true}
-                reflectivity={1.15}
-                ambient={0.28}
-                exposure={1.25}
-                slabs={20}
-                logoScale={0.78}
-                intro={true}
-                introDuration={1.4}
-                samples={32}
-                aria-label="Maloxie Glass Slab Logo"
-                className="w-full h-full"
-              />
-            </motion.div>
+            {/* Glass Slab Logo (skipped in reduced-effects mode) */}
+            {!reducedEffects && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.88, y: 12 }}
+                animate={
+                  phase === 'reveal'
+                    ? { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }
+                    : { opacity: 0, scale: 1.38, y: -24, filter: 'blur(10px)' }
+                }
+                transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+                className="w-64 h-64 sm:w-80 sm:h-80 relative"
+              >
+                <GlassSlabLogo
+                  logo="/assets/aistudio/IMG_4277_e1118095.jpeg"
+                  colorPreset="oceanDark"
+                  backgroundColor="transparent"
+                  clearGlass={true}
+                  reflectivity={1.15}
+                  ambient={0.28}
+                  exposure={1.25}
+                  slabs={20}
+                  logoScale={0.78}
+                  intro={true}
+                  introDuration={1.4}
+                  samples={32}
+                  aria-label="Maloxie Glass Slab Logo"
+                  className="w-full h-full"
+                />
+              </motion.div>
+            )}
 
             {/* Brand Wordmark that scatters letter-by-letter */}
             <div className="mt-2 flex items-center justify-center gap-1.5 sm:gap-2.5">

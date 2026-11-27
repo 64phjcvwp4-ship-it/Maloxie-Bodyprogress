@@ -1,0 +1,364 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Identity & Validation Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidUnitSystem(val) {
+      return val is string && (val == 'metric' || val == 'imperial');
+    }
+
+    function isValidMeasurementValues(m) {
+      return m is map
+        && m.keys().hasOnly(['chest', 'waist', 'hips', 'arms', 'thighs', 'shoulders', 'neck', 'calves'])
+        && (!('chest' in m) || (m.chest is number && m.chest > 0 && m.chest <= 400))
+        && (!('waist' in m) || (m.waist is number && m.waist > 0 && m.waist <= 400))
+        && (!('hips' in m) || (m.hips is number && m.hips > 0 && m.hips <= 400))
+        && (!('arms' in m) || (m.arms is number && m.arms > 0 && m.arms <= 200))
+        && (!('thighs' in m) || (m.thighs is number && m.thighs > 0 && m.thighs <= 250))
+        && (!('shoulders' in m) || (m.shoulders is number && m.shoulders > 0 && m.shoulders <= 400))
+        && (!('neck' in m) || (m.neck is number && m.neck > 0 && m.neck <= 200))
+        && (!('calves' in m) || (m.calves is number && m.calves > 0 && m.calves <= 200));
+    }
+
+    function isValidGoalSettings(g) {
+      return g is map
+        && g.keys().hasAll(['goalTitle', 'targetMeasurementsCm', 'showBmiCalculator'])
+        && g.keys().hasOnly([
+          'goalTitle',
+          'targetWeightKg',
+          'targetBodyFatPct',
+          'heightCm',
+          'targetDate',
+          'targetMeasurementsCm',
+          'showBmiCalculator'
+        ])
+        && g.goalTitle is string && g.goalTitle.size() >= 1 && g.goalTitle.size() <= 120
+        && g.showBmiCalculator is bool
+        && isValidMeasurementValues(g.targetMeasurementsCm)
+        && (!('targetWeightKg' in g) || (g.targetWeightKg is number && g.targetWeightKg > 0 && g.targetWeightKg <= 500))
+        && (!('targetBodyFatPct' in g) || (g.targetBodyFatPct is number && g.targetBodyFatPct >= 1 && g.targetBodyFatPct <= 80))
+        && (!('heightCm' in g) || (g.heightCm is number && g.heightCm >= 50 && g.heightCm <= 300))
+        && (!('targetDate' in g) || isValidIsoDate(g.targetDate));
+    }
+
+    function isValidPhotoUrls(p) {
+      return p is map
+        && p.keys().hasOnly(['front', 'side', 'back'])
+        && (!('front' in p) || (p.front is string && p.front.size() <= 360000))
+        && (!('side' in p) || (p.side is string && p.side.size() <= 360000))
+        && (!('back' in p) || (p.back is string && p.back.size() <= 360000));
+    }
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'unitSystem', 'isSampleData', 'goals', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'unitSystem', 'isSampleData', 'goals', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidUnitSystem(data.unitSystem)
+        && data.isSampleData is bool
+        && isValidGoalSettings(data.goals)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeightLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'weightKg', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'date',
+          'weightKg',
+          'bodyFatPct',
+          'energy',
+          'clothesFit',
+          'notes',
+          'cadence',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidIsoDate(data.date)
+        && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 500
+        && (!('bodyFatPct' in data) || (data.bodyFatPct is number && data.bodyFatPct >= 1 && data.bodyFatPct <= 80))
+        && (!('energy' in data) || (data.energy is number && data.energy >= 1 && data.energy <= 5))
+        && (!('clothesFit' in data) || (data.clothesFit is string && data.clothesFit.size() <= 240))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && (!('cadence' in data) || (data.cadence is string && (data.cadence == 'daily' || data.cadence == 'weekly')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeasurementLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'valuesCm', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'valuesCm', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidIsoDate(data.date)
+        && isValidMeasurementValues(data.valuesCm)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClothingSize(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'category', 'sizeLabel', 'fit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'category', 'sizeLabel', 'fit', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidIsoDate(data.date)
+        && data.category is string && (data.category == 'tops' || data.category == 'bottoms' || data.category == 'outerwear' || data.category == 'activewear')
+        && data.sizeLabel is string && data.sizeLabel.size() >= 1 && data.sizeLabel.size() <= 40
+        && data.fit is string && (data.fit == 'tight' || data.fit == 'snug' || data.fit == 'just_right' || data.fit == 'loose')
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWinNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'category', 'title', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'category', 'title', 'content', 'pinned', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidIsoDate(data.date)
+        && data.category is string && (data.category == 'win' || data.category == 'motivation' || data.category == 'milestone')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
+        && (!('pinned' in data) || data.pinned is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoSet(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'photos', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'label', 'notes', 'photos', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidIsoDate(data.date)
+        && (!('label' in data) || (data.label is string && data.label.size() <= 100))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && isValidPhotoUrls(data.photos)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasWorkspaceParent(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // User Workspace Preferences & Goals (Non-PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['unitSystem', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['goals', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isSampleData', 'unitSystem', 'goals', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Strictly isolated PII Profile
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'profile' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt'])
+          && hasWorkspaceParent(userId);
+        allow delete: if false;
+      }
+
+      // Weight Logs
+      match /weightLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidWeightLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidWeightLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'weightKg', 'bodyFatPct', 'energy', 'clothesFit', 'notes', 'cadence', 'updatedAt'])
+          && hasWorkspaceParent(userId);
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId) && hasWorkspaceParent(userId);
+      }
+
+      // Measurement Logs
+      match /measurementLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidMeasurementLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidMeasurementLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'valuesCm', 'notes', 'updatedAt'])
+          && hasWorkspaceParent(userId);
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId) && hasWorkspaceParent(userId);
+      }
+
+      // Clothing Sizes
+      match /clothingSizes/{sizeId} {
+        allow get: if isValidId(userId) && isValidId(sizeId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sizeId)
+          && isOwner(userId)
+          && isValidClothingSize(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && isValidId(sizeId)
+          && isOwner(userId)
+          && isValidClothingSize(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'category', 'sizeLabel', 'fit', 'notes', 'updatedAt'])
+          && hasWorkspaceParent(userId);
+        allow delete: if isValidId(userId) && isValidId(sizeId) && isOwner(userId) && hasWorkspaceParent(userId);
+      }
+
+      // Wins & Motivation Notes
+      match /wins/{winId} {
+        allow get: if isValidId(userId) && isValidId(winId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(winId)
+          && isOwner(userId)
+          && isValidWinNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && isValidId(winId)
+          && isOwner(userId)
+          && isValidWinNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'category', 'title', 'content', 'pinned', 'updatedAt'])
+          )
+          && hasWorkspaceParent(userId);
+        allow delete: if isValidId(userId) && isValidId(winId) && isOwner(userId) && hasWorkspaceParent(userId);
+      }
+
+      // Progress Photo Sets
+      match /photoSets/{photoSetId} {
+        allow get: if isValidId(userId) && isValidId(photoSetId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(photoSetId)
+          && isOwner(userId)
+          && isValidPhotoSet(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspaceParent(userId);
+        allow update: if isValidId(userId)
+          && isValidId(photoSetId)
+          && isOwner(userId)
+          && isValidPhotoSet(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'label', 'notes', 'photos', 'updatedAt'])
+          && hasWorkspaceParent(userId);
+        allow delete: if isValidId(userId) && isValidId(photoSetId) && isOwner(userId) && hasWorkspaceParent(userId);
+      }
+    }
+  }
+}

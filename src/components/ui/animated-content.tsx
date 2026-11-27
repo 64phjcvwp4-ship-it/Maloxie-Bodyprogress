@@ -101,7 +101,9 @@ export function AnimatedContent({
       document.getElementById('snap-main-container') ||
       null;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
+      document.documentElement.dataset.reducedEffects === 'true';
 
     const ctx = gsap.context(() => {
       const targets = stagger > 0 && el.children.length ? Array.from(el.children) : [el];

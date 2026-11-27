@@ -440,7 +440,7 @@ export async function clearAllPhotoSetsFromDb(): Promise<void> {
   });
 }
 
-export function fileToCompressedDataUrl(file: File, maxDim = 1200, quality = 0.85): Promise<string> {
+export function fileToCompressedDataUrl(file: File, maxDim = 860, quality = 0.74): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -465,7 +465,13 @@ export function fileToCompressedDataUrl(file: File, maxDim = 1200, quality = 0.8
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+        let q = quality;
+        let out = canvas.toDataURL('image/jpeg', q);
+        while (out.length > 350000 && q > 0.35) {
+          q -= 0.1;
+          out = canvas.toDataURL('image/jpeg', q);
+        }
+        resolve(out);
       };
       img.onerror = () => reject(new Error('Invalid image file'));
       img.src = reader.result as string;
