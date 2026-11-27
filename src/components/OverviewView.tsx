@@ -574,14 +574,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <form onSubmit={handleQuickSubmit} className="space-y-3.5">
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
                 <input
                   type="date"
                   required
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400 font-mono-num"
+                  className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400 font-mono-num"
                 />
               </div>
               <div>

@@ -20,6 +20,14 @@
     font-family: var(--font-display);
   }
 
+  input[type="date"] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   input[type="date"]::-webkit-calendar-picker-indicator {
     filter: invert(0.85);
     cursor: pointer;

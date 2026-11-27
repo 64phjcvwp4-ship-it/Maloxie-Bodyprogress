@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
 import {
   MEASUREMENT_META,
@@ -127,10 +128,15 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="glass-board rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      data-theme="dark"
+      className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+    >
+      <div className="glass-board rounded-2xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto overflow-x-hidden p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
           <div>
             <h2 className="text-lg font-display font-semibold text-white">
               Weekly Check-In Form
@@ -149,8 +155,8 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
                 Check-In Date
               </label>
@@ -159,10 +165,10 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
                 Weight ({weightUnitLabel(unit)})
               </label>
@@ -172,10 +178,10 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
                 placeholder={unit === 'metric' ? '69.0' : '152.1'}
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num"
+                className="w-full min-w-0 px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
                 Body Fat % (Optional)
               </label>
@@ -187,10 +193,10 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
                 placeholder="20.2"
                 value={bodyFat}
                 onChange={(e) => setBodyFat(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num"
+                className="w-full min-w-0 px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
                 Energy ({energy}/5)
               </label>
@@ -341,7 +347,8 @@ export const WeeklyCheckInModal: React.FC<WeeklyCheckInModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Columns2,
@@ -638,47 +639,52 @@ export const PhotosCompareView: React.FC<PhotosCompareViewProps> = ({
       </AnimatedContent>
 
       {/* Upload / Edit Photo Set Modal */}
-      {showUploadModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-board rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <h3 className="text-lg font-semibold text-white">
-                {editingSetId ? 'Update Progress Photo Set' : 'Add Progress Photo Set'}
-              </h3>
-              <AppIconButton
-                aria-label="Close photo upload modal"
-                iconSize="sm"
-                onClick={() => setShowUploadModal(false)}
-              >
-                <X className="w-4 h-4" />
-              </AppIconButton>
-            </div>
-
-            <form onSubmit={handleSaveModal} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={uploadDate}
-                    onChange={(e) => setUploadDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                    Milestone Label (optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Week 12 Check-In"
-                    value={uploadLabel}
-                    onChange={(e) => setUploadLabel(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl"
-                  />
-                </div>
+      {showUploadModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-theme="dark"
+            className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          >
+            <div className="glass-board rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto overflow-x-hidden p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+                <h3 className="text-lg font-semibold text-white">
+                  {editingSetId ? 'Update Progress Photo Set' : 'Add Progress Photo Set'}
+                </h3>
+                <AppIconButton
+                  aria-label="Close photo upload modal"
+                  iconSize="sm"
+                  onClick={() => setShowUploadModal(false)}
+                >
+                  <X className="w-4 h-4" />
+                </AppIconButton>
               </div>
+
+              <form onSubmit={handleSaveModal} className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={uploadDate}
+                      onChange={(e) => setUploadDate(e.target.value)}
+                      className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-medium text-blue-100/80 mb-1">
+                      Milestone Label (optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g., Week 12 Check-In"
+                      value={uploadLabel}
+                      onChange={(e) => setUploadLabel(e.target.value)}
+                      className="w-full min-w-0 px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl"
+                    />
+                  </div>
+                </div>
 
               <div>
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">
@@ -766,45 +772,50 @@ export const PhotosCompareView: React.FC<PhotosCompareViewProps> = ({
                 </AppButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Lightbox */}
-      {lightbox && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setLightbox(null)}
-        >
+      {lightbox &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="max-w-2xl w-full glass-board rounded-2xl overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            data-theme="dark"
+            className="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setLightbox(null)}
           >
-            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-              <div className="text-sm font-medium text-white capitalize">
-                {lightbox.angle} Pose ·{' '}
-                <span className="font-mono-num">{formatDateShort(lightbox.date)}</span>
-                {lightbox.label && ` · ${lightbox.label}`}
+            <div
+              className="max-w-2xl w-full glass-board rounded-2xl overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <div className="text-sm font-medium text-white capitalize">
+                  {lightbox.angle} Pose ·{' '}
+                  <span className="font-mono-num">{formatDateShort(lightbox.date)}</span>
+                  {lightbox.label && ` · ${lightbox.label}`}
+                </div>
+                <AppIconButton
+                  aria-label="Close photo lightbox"
+                  iconSize="sm"
+                  onClick={() => setLightbox(null)}
+                >
+                  <X className="w-4 h-4" />
+                </AppIconButton>
               </div>
-              <AppIconButton
-                aria-label="Close photo lightbox"
-                iconSize="sm"
-                onClick={() => setLightbox(null)}
-              >
-                <X className="w-4 h-4" />
-              </AppIconButton>
+              <div className="bg-slate-950 flex items-center justify-center max-h-[75dvh]">
+                <img
+                  src={lightbox.src}
+                  alt={`${lightbox.angle} pose`}
+                  className="max-h-[75dvh] w-auto object-contain"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
             </div>
-            <div className="bg-slate-950 flex items-center justify-center max-h-[75vh]">
-              <img
-                src={lightbox.src}
-                alt={`${lightbox.angle} pose`}
-                className="max-h-[75vh] w-auto object-contain"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

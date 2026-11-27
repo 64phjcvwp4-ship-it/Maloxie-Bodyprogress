@@ -263,14 +263,14 @@ export const LogsView: React.FC<LogsViewProps> = ({
             >
               <h3 className="text-base font-semibold text-white">New Weight Log Entry</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
                   <input
                     type="date"
                     required
                     value={wDate}
                     onChange={(e) => setWDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                    className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
                   />
                 </div>
                 <div>
@@ -519,14 +519,14 @@ export const LogsView: React.FC<LogsViewProps> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
                   <input
                     type="date"
                     required
                     value={mDate}
                     onChange={(e) => setMDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                    className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
                   />
                 </div>
                 {ALL_MEASUREMENT_KEYS.map((key) => (

@@ -393,112 +393,115 @@ export default function App() {
   const SidebarContent = (
     <div className="flex flex-col h-full glass-board rounded-2xl overflow-hidden">
       {/* Brand Lockup (static non-button display, transparent background) */}
-      <div className="px-5 py-4 border-b border-white/10 flex items-center gap-3.5 shrink-0 select-none">
-        <MaloxieLogoMark className="h-12 w-auto max-w-[68px]" />
+      <div className="px-5 py-3.5 border-b border-white/10 flex items-center gap-3.5 shrink-0 select-none">
+        <MaloxieLogoMark className="h-11 w-auto max-w-[64px]" />
         <span className="font-display font-bold text-2xl tracking-tight text-white whitespace-nowrap shrink-0">
           Maloxie
         </span>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 px-3 py-5 space-y-2 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
+      {/* Scrollable sidebar body so Sign Out never clips on tablet/landscape viewports */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
+        {/* Navigation Links */}
+        <nav className="px-3 py-3.5 space-y-1.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <AppButton
+                key={item.id}
+                variant={active ? 'nav-active' : 'nav'}
+                size="nav"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </AppButton>
+            );
+          })}
+        </nav>
+
+        {/* Unit System & Visual Effects Preferences */}
+        <div className="mt-auto px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
+          <span className="text-xs font-medium text-blue-200/70 block">Measurement Units</span>
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
             <AppButton
-              key={item.id}
-              variant={active ? 'nav-active' : 'nav'}
-              size="nav"
-              onClick={() => {
-                setActiveTab(item.id);
-                setMobileMenuOpen(false);
-              }}
+              variant={state.unitSystem === 'imperial' ? 'segment-active' : 'segment'}
+              size="xs"
+              fullWidth
+              onClick={() => setUnitSystem('imperial')}
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
+              lbs · in
             </AppButton>
-          );
-        })}
-      </nav>
-
-      {/* Unit System Preference */}
-      <div className="p-4 border-t border-white/10 space-y-2.5 shrink-0">
-        <span className="text-xs font-medium text-blue-200/70 block">Measurement Units</span>
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
-          <AppButton
-            variant={state.unitSystem === 'imperial' ? 'segment-active' : 'segment'}
-            size="xs"
-            fullWidth
-            onClick={() => setUnitSystem('imperial')}
-          >
-            lbs · in
-          </AppButton>
-          <AppButton
-            variant={state.unitSystem === 'metric' ? 'segment-active' : 'segment'}
-            size="xs"
-            fullWidth
-            onClick={() => setUnitSystem('metric')}
-          >
-            kg · cm
-          </AppButton>
-        </div>
-
-        <span className="text-xs font-medium text-blue-200/70 block pt-1">Visual Effects</span>
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
-          <AppButton
-            variant={!reduceEffects ? 'segment-active' : 'segment'}
-            size="xs"
-            fullWidth
-            onClick={() => setReduceEffects(false)}
-          >
-            Full
-          </AppButton>
-          <AppButton
-            variant={reduceEffects ? 'segment-active' : 'segment'}
-            size="xs"
-            fullWidth
-            onClick={() => setReduceEffects(true)}
-          >
-            Reduced
-          </AppButton>
-        </div>
-      </div>
-
-      {/* Signed-In User Account & Sign Out */}
-      {authUser && (
-        <div className="p-4 border-t border-white/10 space-y-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {authUser.photoURL ? (
-              <img
-                src={authUser.photoURL}
-                alt={authUser.displayName || 'Account avatar'}
-                referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-lg bg-sky-400/20 border border-sky-300/30 text-sky-200 font-display font-semibold text-xs flex items-center justify-center shrink-0">
-                {userInitial}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-white truncate">
-                {authUser.displayName || 'Maloxie Member'}
-              </p>
-              <p className="text-[11px] text-blue-200/65 truncate">{authUser.email}</p>
-            </div>
+            <AppButton
+              variant={state.unitSystem === 'metric' ? 'segment-active' : 'segment'}
+              size="xs"
+              fullWidth
+              onClick={() => setUnitSystem('metric')}
+            >
+              kg · cm
+            </AppButton>
           </div>
-          <AppButton
-            variant="ghost"
-            size="xs"
-            fullWidth
-            onClick={handleSignOut}
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </AppButton>
+
+          <span className="text-xs font-medium text-blue-200/70 block pt-0.5">Visual Effects</span>
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
+            <AppButton
+              variant={!reduceEffects ? 'segment-active' : 'segment'}
+              size="xs"
+              fullWidth
+              onClick={() => setReduceEffects(false)}
+            >
+              Full
+            </AppButton>
+            <AppButton
+              variant={reduceEffects ? 'segment-active' : 'segment'}
+              size="xs"
+              fullWidth
+              onClick={() => setReduceEffects(true)}
+            >
+              Reduced
+            </AppButton>
+          </div>
         </div>
-      )}
+
+        {/* Signed-In User Account & Sign Out */}
+        {authUser && (
+          <div className="px-4 py-3 border-t border-white/10 space-y-2.5 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {authUser.photoURL ? (
+                <img
+                  src={authUser.photoURL}
+                  alt={authUser.displayName || 'Account avatar'}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/15"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-sky-400/20 border border-sky-300/30 text-sky-200 font-display font-semibold text-xs flex items-center justify-center shrink-0">
+                  {userInitial}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-white truncate">
+                  {authUser.displayName || 'Maloxie Member'}
+                </p>
+                <p className="text-[11px] text-blue-200/65 truncate">{authUser.email}</p>
+              </div>
+            </div>
+            <AppButton
+              variant="ghost"
+              size="xs"
+              fullWidth
+              onClick={handleSignOut}
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </AppButton>
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -588,7 +591,7 @@ export default function App() {
         ) : (
           <>
             {/* Floating Desktop Midnight Blue Glass Sidebar */}
-            <aside className="hidden lg:block w-64 shrink-0 sticky top-5 h-[calc(100vh-2.5rem)] z-20">
+            <aside className="hidden lg:block w-64 shrink-0 sticky top-5 h-[calc(100dvh-2.5rem)] z-20">
               {SidebarContent}
             </aside>
 

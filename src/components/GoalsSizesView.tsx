@@ -474,14 +474,14 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
 
           <form onSubmit={handleAddClothing} className="space-y-3 pb-4 border-b border-white/10">
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
                 <input
                   type="date"
                   required
                   value={cDate}
                   onChange={(e) => setCDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                  className="w-full min-w-0 max-w-full block px-3 py-1.5 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
                 />
               </div>
               <div>
@@ -642,7 +642,7 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
                 required
                 value={winDate}
                 onChange={(e) => setWinDate(e.target.value)}
-                className="px-3 py-1.5 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
+                className="w-full min-w-0 max-w-full block px-3 py-1.5 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num"
               />
               <select
                 value={winCategory}
