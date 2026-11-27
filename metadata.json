@@ -1,0 +1,6 @@
+{
+  "name": "Maloxie",
+  "description": "Personal body progress tracker with weight logs, body measurements, Front/Side/Back progress photos, Before & After comparisons, goals, clothing sizes, and monthly summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
