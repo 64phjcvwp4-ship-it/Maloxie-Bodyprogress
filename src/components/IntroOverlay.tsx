@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { GlassSlabLogo } from './glass-slab-logo';
 import { AppButton } from './ui/app-button';
+import { extractTransparentLogoPng } from './ui/maloxie-logo';
+import MetallicPaint from './ui/metallic-paint';
 
 interface IntroOverlayProps {
   isOpen: boolean;
@@ -30,6 +31,15 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   onComplete,
 }) => {
   const [phase, setPhase] = useState<'reveal' | 'scatter' | 'exit'>('reveal');
+  const [logoSrc, setLogoSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    return extractTransparentLogoPng(
+      '/assets/aistudio/IMG_4277_e1118095.jpeg',
+      (dataUrl) => setLogoSrc(dataUrl),
+      () => setLogoSrc('/assets/aistudio/IMG_4277_e1118095.jpeg')
+    );
+  }, []);
 
   const shards = useMemo<ShardSpec[]>(() => {
     const palette = [
@@ -117,9 +127,9 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
           {/* Subtle midnight backdrop veil keeping the Liquid Metal background alive behind */}
           <div className="absolute inset-0 bg-[#040a1a]/45 backdrop-blur-[2px] pointer-events-none" />
 
-          {/* Center Stage: Glass Slab Logo + Brand */}
+          {/* Center Stage: Metallic Paint Logo + Brand */}
           <div className="relative z-10 flex flex-col items-center justify-center px-6">
-            {/* Glass Slab Logo (skipped in reduced-effects mode) */}
+            {/* Metallic Paint Logo (skipped in reduced-effects mode) */}
             {!reducedEffects && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.88, y: 12 }}
@@ -130,21 +140,23 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
                 }
                 transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
                 className="w-64 h-64 sm:w-80 sm:h-80 relative"
+                aria-label="Maloxie Metallic Paint Logo"
               >
-                <GlassSlabLogo
-                  logo="/assets/aistudio/IMG_4277_e1118095.jpeg"
-                  colorPreset="oceanDark"
+                <MetallicPaint
+                  imageSrc={logoSrc ?? undefined}
+                  color="#93c5fd"
                   backgroundColor="transparent"
-                  clearGlass={true}
-                  reflectivity={1.15}
-                  ambient={0.28}
-                  exposure={1.25}
-                  slabs={20}
-                  logoScale={0.78}
+                  density={2.4}
+                  softness={0.12}
+                  dispersion={0.32}
+                  distortion={0.08}
+                  edgeBend={0.62}
+                  angle={70}
+                  speed={1.05}
+                  scale={0.78}
+                  mouseTilt={0.55}
                   intro={true}
-                  introDuration={1.4}
-                  samples={32}
-                  aria-label="Maloxie Glass Slab Logo"
+                  paused={reducedEffects}
                   className="w-full h-full"
                 />
               </motion.div>
