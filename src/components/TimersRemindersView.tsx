@@ -296,7 +296,7 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
               <p className="text-xs text-blue-200/70 mt-0.5">{t.workoutRestSubtitle}</p>
             </div>
             <span
-              className={`text-xs font-medium px-2.5 py-1 rounded-lg border ${
+              className={`shrink-0 whitespace-nowrap text-xs font-medium px-2.5 py-1 rounded-lg border ${
                 timer.running
                   ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
                   : 'bg-white/8 border-white/15 text-blue-200/80'
@@ -430,46 +430,48 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
             <p className="text-xs text-blue-200/70 mt-0.5">{t.habitRemindersSubtitle}</p>
           </div>
 
-          <form onSubmit={(e) => void handleAddReminder(e)} className="grid grid-cols-1 sm:grid-cols-12 gap-3 pb-4 border-b border-white/10">
-            <div className="sm:col-span-5 min-w-0">
+          <form onSubmit={(e) => void handleAddReminder(e)} className="space-y-2.5 pb-4 border-b border-white/10">
+            <div className="min-w-0">
               <input
                 type="text"
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder={t.reminderTitlePlaceholder}
-                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl focus:outline-none focus:border-sky-400"
+                className="w-full min-w-0 px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl focus:outline-none focus:border-sky-400"
               />
             </div>
-            <div className="sm:col-span-3 min-w-0">
-              <input
-                type="time"
-                required
-                aria-label={t.reminderTimeLabel}
-                value={newTime}
-                onChange={(e) => setNewTime(e.target.value)}
-                className="w-full min-w-0 px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num focus:outline-none focus:border-sky-400"
-              />
-            </div>
-            <div className="sm:col-span-2 min-w-0">
-              <select
-                value={newCadence}
-                onChange={(e) => setNewCadence(e.target.value as HabitCadence)}
-                className="w-full px-2.5 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400"
-              >
-                <option value="daily" className="bg-[#091534]">
-                  {t.reminderCadenceDaily}
-                </option>
-                <option value="weekly" className="bg-[#091534]">
-                  {t.reminderCadenceWeekly}
-                </option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <AppButton type="submit" variant="primary" size="sm" fullWidth>
-                <Plus className="w-4 h-4" />
-                <span>{t.addReminder}</span>
-              </AppButton>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex-1 min-w-[124px]">
+                <input
+                  type="time"
+                  required
+                  aria-label={t.reminderTimeLabel}
+                  value={newTime}
+                  onChange={(e) => setNewTime(e.target.value)}
+                  className="w-full min-w-0 max-w-full block px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num focus:outline-none focus:border-sky-400"
+                />
+              </div>
+              <div className="flex-1 min-w-[128px]">
+                <select
+                  value={newCadence}
+                  onChange={(e) => setNewCadence(e.target.value as HabitCadence)}
+                  className="w-full min-w-0 px-2.5 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400"
+                >
+                  <option value="daily" className="bg-[#091534]">
+                    {t.reminderCadenceDaily}
+                  </option>
+                  <option value="weekly" className="bg-[#091534]">
+                    {t.reminderCadenceWeekly}
+                  </option>
+                </select>
+              </div>
+              <div className="w-full sm:w-auto sm:shrink-0">
+                <AppButton type="submit" variant="primary" size="sm" fullWidth>
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>{t.addReminder}</span>
+                </AppButton>
+              </div>
             </div>
           </form>
 

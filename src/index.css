@@ -20,7 +20,8 @@
     font-family: var(--font-display);
   }
 
-  input[type="date"] {
+  input[type="date"],
+  input[type="time"] {
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
@@ -28,7 +29,8 @@
     appearance: none;
   }
 
-  input[type="date"]::-webkit-calendar-picker-indicator {
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
     filter: invert(0.85);
     cursor: pointer;
   }
