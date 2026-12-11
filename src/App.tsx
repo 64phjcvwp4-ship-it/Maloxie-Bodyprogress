@@ -1,28 +1,28 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   User,
   browserPopupRedirectResolver,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth';
 import {
+  Bell,
   Camera,
   ClipboardList,
+  Globe,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Orbit,
   Plus,
+  RefreshCw,
   Target,
   X,
 } from 'lucide-react';
-import { GoalsSizesView } from './components/GoalsSizesView';
-import { IntroOverlay } from './components/IntroOverlay';
-import { LogsView } from './components/LogsView';
-import { MaloxieAiView } from './components/MaloxieAiView';
-import { OverviewView } from './components/OverviewView';
-import { PhotosCompareView } from './components/PhotosCompareView';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAStatusAndInstall';
 import { SignInScreen } from './components/SignInScreen';
 import { SoapBubbleMaterial } from './components/soap-bubble';
 import { AppButton, AppIconButton } from './components/ui/app-button';
@@ -30,8 +30,9 @@ import { Crosshair } from './components/ui/crosshair';
 import { LiquidMetal } from './components/ui/liquid-metal';
 import { MaloxieLogoMark } from './components/ui/maloxie-logo';
 import Strands from './components/ui/strands';
-import { WeeklyCheckInModal } from './components/WeeklyCheckInModal';
-import { auth } from './firebase';
+import { auth, googleAccountSwitchProvider } from './firebase';
+import { useLanguage } from './i18n/LanguageContext';
+import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
 import {
   ClothingSizeEntry,
   GoalSettings,
@@ -63,23 +64,53 @@ import {
   updateGoalsInDb,
   updateUnitSystemInDb,
 } from './utils/firestoreSync';
+import {
+  dispatchBrowserNotification,
+  loadHabitReminders,
+  loadTimerState,
+  saveHabitReminders,
+  saveTimerState,
+} from './utils/notifications';
 import { getEmptyTrackerState } from './utils/storage';
 import { generateId } from './utils/units';
 
-type NavTab = 'overview' | 'logs' | 'photos' | 'goals' | 'assistant';
+const OverviewView = lazy(() =>
+  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const LogsView = lazy(() =>
+  import('./components/LogsView').then((m) => ({ default: m.LogsView }))
+);
+const PhotosCompareView = lazy(() =>
+  import('./components/PhotosCompareView').then((m) => ({ default: m.PhotosCompareView }))
+);
+const GoalsSizesView = lazy(() =>
+  import('./components/GoalsSizesView').then((m) => ({ default: m.GoalsSizesView }))
+);
+const TimersRemindersView = lazy(() =>
+  import('./components/TimersRemindersView').then((m) => ({ default: m.TimersRemindersView }))
+);
+const MaloxieAiView = lazy(() =>
+  import('./components/MaloxieAiView').then((m) => ({ default: m.MaloxieAiView }))
+);
+const WeeklyCheckInModal = lazy(() =>
+  import('./components/WeeklyCheckInModal').then((m) => ({ default: m.WeeklyCheckInModal }))
+);
+const IntroOverlay = lazy(() =>
+  import('./components/IntroOverlay').then((m) => ({ default: m.IntroOverlay }))
+);
+const SupportModal = lazy(() =>
+  import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
+);
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'logs', label: 'Logs & Measures', icon: ClipboardList },
-  { id: 'photos', label: 'Photos & Compare', icon: Camera },
-  { id: 'goals', label: 'Goals & Sizes', icon: Target },
-  { id: 'assistant', label: 'Maloxie AI', icon: Orbit },
-];
+type NavTab = 'overview' | 'logs' | 'photos' | 'goals' | 'reminders' | 'assistant';
 
 export default function App() {
+  const { language, setLanguage, t } = useLanguage();
+
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -88,6 +119,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [checkInOpen, setCheckInOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [reduceEffects, setReduceEffects] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('maloxie_reduce_effects_v1');
@@ -100,6 +133,18 @@ export default function App() {
   });
   const [showIntro, setShowIntro] = useState(() => !reduceEffects);
   const [introRevealKey, setIntroRevealKey] = useState(0);
+
+  const navItems = useMemo(
+    () => [
+      { id: 'overview' as const, label: t.navOverview, icon: LayoutDashboard },
+      { id: 'logs' as const, label: t.navLogs, icon: ClipboardList },
+      { id: 'photos' as const, label: t.navPhotos, icon: Camera },
+      { id: 'goals' as const, label: t.navGoals, icon: Target },
+      { id: 'reminders' as const, label: t.navReminders, icon: Bell },
+      { id: 'assistant' as const, label: t.navAssistant, icon: Orbit },
+    ],
+    [t]
+  );
 
   useLayoutEffect(() => {
     try {
@@ -206,6 +251,72 @@ export default function App() {
       if (unsubTracker) unsubTracker();
     };
   }, [authReady, authUser]);
+
+  // Global background watcher for workout timer completion & scheduled daily/weekly habits
+  useEffect(() => {
+    if (!toastMessage) return;
+    const hideId = window.setTimeout(() => setToastMessage(null), 5500);
+    return () => window.clearTimeout(hideId);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    if (!authUser) return;
+
+    const checkSchedule = () => {
+      const timer = loadTimerState();
+      if (timer.running && timer.endTimestampMs !== null && Date.now() >= timer.endTimestampMs) {
+        saveTimerState({
+          ...timer,
+          remainingSec: 0,
+          running: false,
+          endTimestampMs: null,
+        });
+        const label = timer.label || t.workoutRestTimer;
+        void dispatchBrowserNotification(
+          `Maloxie Timer: ${label}`,
+          t.timerCompletedToast,
+          'maloxie-timer-complete'
+        );
+        setToastMessage(`${label}: ${t.timerCompletedToast}`);
+      }
+
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}`;
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(
+        2,
+        '0'
+      )}`;
+      const isSunday = now.getDay() === 0;
+
+      const reminders = loadHabitReminders();
+      let updated = false;
+      const nextReminders = reminders.map((rem) => {
+        if (!rem.enabled || rem.time !== hhmm || rem.lastTriggeredDate === todayKey) {
+          return rem;
+        }
+        if (rem.cadence === 'weekly' && !isSunday) {
+          return rem;
+        }
+        updated = true;
+        void dispatchBrowserNotification(
+          `Maloxie Reminder: ${rem.title}`,
+          `${rem.time} (${rem.cadence})`,
+          `maloxie-habit-${rem.id}`
+        );
+        setToastMessage(rem.title);
+        return { ...rem, lastTriggeredDate: todayKey };
+      });
+
+      if (updated) {
+        saveHabitReminders(nextReminders);
+      }
+    };
+
+    const intervalId = window.setInterval(checkSchedule, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [authUser, t.timerCompletedToast, t.workoutRestTimer]);
 
   const uid = authUser?.uid;
 
@@ -378,6 +489,35 @@ export default function App() {
     }
   };
 
+  const handleSwitchAccount = async () => {
+    setSwitchingAccount(true);
+    setAuthError(null);
+    try {
+      const credential = await signInWithPopup(
+        auth,
+        googleAccountSwitchProvider,
+        browserPopupRedirectResolver
+      );
+      if (credential?.user) {
+        setAuthUser(credential.user);
+        setMobileMenuOpen(false);
+      }
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      // Keep current signed-in user intact if they closed or cancelled account picker
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setToastMessage(
+          `Could not switch account${code ? ` (${code})` : ''}.`
+        );
+      }
+    } finally {
+      setSwitchingAccount(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setMobileMenuOpen(false);
     setCheckInOpen(false);
@@ -385,7 +525,7 @@ export default function App() {
   };
 
   const currentNavLabel =
-    NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Overview';
+    navItems.find((item) => item.id === activeTab)?.label || t.navOverview;
 
   const userInitial =
     (authUser?.displayName || authUser?.email || 'M').trim().charAt(0).toUpperCase() || 'M';
@@ -400,11 +540,11 @@ export default function App() {
         </span>
       </div>
 
-      {/* Scrollable sidebar body so Sign Out never clips on tablet/landscape viewports */}
+      {/* Scrollable sidebar body so Sign Out & Switch Account never clip on tablet/landscape viewports */}
       <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
         {/* Navigation Links */}
         <nav className="px-3 py-3.5 space-y-1.5">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -424,52 +564,98 @@ export default function App() {
           })}
         </nav>
 
-        {/* Unit System & Visual Effects Preferences */}
-        <div className="mt-auto px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
-          <span className="text-xs font-medium text-blue-200/70 block">Measurement Units</span>
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
-            <AppButton
-              variant={state.unitSystem === 'imperial' ? 'segment-active' : 'segment'}
-              size="xs"
-              fullWidth
-              onClick={() => setUnitSystem('imperial')}
-            >
-              lbs · in
-            </AppButton>
-            <AppButton
-              variant={state.unitSystem === 'metric' ? 'segment-active' : 'segment'}
-              size="xs"
-              fullWidth
-              onClick={() => setUnitSystem('metric')}
-            >
-              kg · cm
-            </AppButton>
+        {/* Unit System, Language & Visual Effects Preferences */}
+        <div className="mt-auto px-4 py-3 border-t border-white/10 space-y-2.5 shrink-0">
+          <div>
+            <span className="text-xs font-medium text-blue-200/70 block mb-1">
+              {t.measurementUnits}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
+              <AppButton
+                variant={state.unitSystem === 'imperial' ? 'segment-active' : 'segment'}
+                size="xs"
+                fullWidth
+                onClick={() => setUnitSystem('imperial')}
+              >
+                lbs · in
+              </AppButton>
+              <AppButton
+                variant={state.unitSystem === 'metric' ? 'segment-active' : 'segment'}
+                size="xs"
+                fullWidth
+                onClick={() => setUnitSystem('metric')}
+              >
+                kg · cm
+              </AppButton>
+            </div>
           </div>
 
-          <span className="text-xs font-medium text-blue-200/70 block pt-0.5">Visual Effects</span>
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
+          <div>
+            <span className="text-xs font-medium text-blue-200/70 block mb-1">
+              {t.visualEffects}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/8 border border-white/10 rounded-xl">
+              <AppButton
+                variant={!reduceEffects ? 'segment-active' : 'segment'}
+                size="xs"
+                fullWidth
+                onClick={() => setReduceEffects(false)}
+              >
+                {t.effectsFull}
+              </AppButton>
+              <AppButton
+                variant={reduceEffects ? 'segment-active' : 'segment'}
+                size="xs"
+                fullWidth
+                onClick={() => setReduceEffects(true)}
+              >
+                {t.effectsReduced}
+              </AppButton>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="sidebar-language-select"
+              className="flex items-center gap-1.5 text-xs font-medium text-blue-200/70 mb-1"
+            >
+              <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <span>{t.languageLabel}</span>
+            </label>
+            <select
+              id="sidebar-language-select"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+              className="w-full px-2.5 py-1.5 text-xs bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code} className="bg-[#091534] text-white">
+                  {opt.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1.5 pt-0.5">
+            <PWAInstallButton fullWidth />
             <AppButton
-              variant={!reduceEffects ? 'segment-active' : 'segment'}
+              variant="ghost"
               size="xs"
               fullWidth
-              onClick={() => setReduceEffects(false)}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSupportOpen(true);
+              }}
             >
-              Full
-            </AppButton>
-            <AppButton
-              variant={reduceEffects ? 'segment-active' : 'segment'}
-              size="xs"
-              fullWidth
-              onClick={() => setReduceEffects(true)}
-            >
-              Reduced
+              <LifeBuoy className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.contactSupport}</span>
             </AppButton>
           </div>
         </div>
 
-        {/* Signed-In User Account & Sign Out */}
+        {/* Signed-In User Account, Switch Account & Sign Out */}
         {authUser && (
-          <div className="px-4 py-3 border-t border-white/10 space-y-2.5 shrink-0">
+          <div className="px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {authUser.photoURL ? (
                 <img
@@ -490,15 +676,30 @@ export default function App() {
                 <p className="text-[11px] text-blue-200/65 truncate">{authUser.email}</p>
               </div>
             </div>
-            <AppButton
-              variant="ghost"
-              size="xs"
-              fullWidth
-              onClick={handleSignOut}
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </AppButton>
+            <p className="text-[10px] text-sky-200/60 leading-snug">{t.stayedSignedInHint}</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <AppButton
+                variant="secondary"
+                size="xs"
+                fullWidth
+                disabled={switchingAccount}
+                onClick={() => void handleSwitchAccount()}
+              >
+                <RefreshCw className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {switchingAccount ? t.switchingAccount : t.switchAccount}
+                </span>
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="xs"
+                fullWidth
+                onClick={handleSignOut}
+              >
+                <LogOut className="w-3 h-3 shrink-0" />
+                <span className="truncate">{t.signOut}</span>
+              </AppButton>
+            </div>
           </div>
         )}
       </div>
@@ -508,8 +709,8 @@ export default function App() {
   return (
     <SoapBubbleMaterial
       environment="studio"
-      wobble={reduceEffects ? 0 : 0.45}
-      speed={reduceEffects ? 0 : 0.85}
+      wobble={reduceEffects ? 0 : 0.24}
+      speed={reduceEffects ? 0 : 0.55}
       paused={reduceEffects}
     >
       <div
@@ -546,10 +747,31 @@ export default function App() {
           />
         )}
 
+        <OfflineIndicator />
+
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-4 right-4 z-[66] glass-board-hero rounded-xl px-4 py-2.5 flex items-center gap-2.5 text-xs font-medium text-sky-100 border border-sky-400/40 shadow-2xl max-w-[calc(100vw-2rem)]"
+          >
+            <Bell className="w-4 h-4 text-sky-300 shrink-0" />
+            <span className="truncate">{toastMessage}</span>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              aria-label={t.close}
+              className="text-blue-200/70 hover:text-white ml-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {!authReady ? (
           <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-6">
             <div className="glass-board rounded-2xl px-6 py-5 text-sm text-blue-100/85">
-              Checking your session...
+              {t.sessionChecking}
             </div>
           </div>
         ) : !authUser ? (
@@ -567,17 +789,17 @@ export default function App() {
           <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-6">
             <div className="glass-board rounded-2xl max-w-md w-full p-6 space-y-4">
               <h2 className="font-display font-bold text-xl text-white">
-                Workspace Sync Error
+                {t.workspaceSyncError}
               </h2>
               <p className="text-sm text-blue-100/80 leading-relaxed break-words">
                 {syncError}
               </p>
               <div className="flex items-center gap-3">
                 <AppButton variant="primary" size="sm" onClick={() => window.location.reload()}>
-                  Retry
+                  {t.retry}
                 </AppButton>
                 <AppButton variant="secondary" size="sm" onClick={handleSignOut}>
-                  Sign Out
+                  {t.signOut}
                 </AppButton>
               </div>
             </div>
@@ -585,7 +807,7 @@ export default function App() {
         ) : !syncReady ? (
           <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-6">
             <div className="glass-board rounded-2xl px-6 py-5 text-sm text-blue-100/85">
-              Loading your Maloxie cloud workspace...
+              {t.loadingWorkspace}
             </div>
           </div>
         ) : (
@@ -602,9 +824,9 @@ export default function App() {
                   className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
                   onClick={() => setMobileMenuOpen(false)}
                 />
-                <div className="relative w-64 max-w-[80vw] h-full z-10">
+                <div className="relative w-64 max-w-[82vw] h-full z-10">
                   <AppIconButton
-                    aria-label="Close navigation menu"
+                    aria-label={t.close}
                     iconSize="sm"
                     onClick={() => setMobileMenuOpen(false)}
                     className="!absolute top-3.5 right-3 z-20"
@@ -619,7 +841,7 @@ export default function App() {
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col min-w-0 relative z-10 gap-5">
               {/* Floating Midnight Blue Glass Top Bar */}
-              <header className="h-16 glass-board rounded-2xl px-4 sm:px-6 flex items-center justify-between gap-8 sticky top-3 sm:top-4 lg:top-5 z-30">
+              <header className="h-16 glass-board rounded-2xl px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8 sticky top-3 sm:top-4 lg:top-5 z-30">
                 <div className="flex items-center gap-3 min-w-0">
                   <AppIconButton
                     aria-label="Open navigation menu"
@@ -640,86 +862,110 @@ export default function App() {
                   </div>
                 </div>
 
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setCheckInOpen(true)}
-                  className="shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  Weekly Check-In
-                </AppButton>
+                <div className="flex items-center gap-2 shrink-0">
+                  <AppButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSupportOpen(true)}
+                    aria-label={t.contactSupport}
+                    className="hidden sm:inline-flex"
+                  >
+                    <LifeBuoy className="w-4 h-4" />
+                    <span className="hidden md:inline">{t.contactSupport}</span>
+                  </AppButton>
+                  <AppButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setCheckInOpen(true)}
+                    className="shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t.weeklyCheckIn}</span>
+                  </AppButton>
+                </div>
               </header>
 
               {/* Viewport Container */}
               <main className="flex-1 max-w-[1400px] w-full mx-auto">
-                {activeTab === 'overview' && (
-                  <OverviewView
-                    key={`overview-${introRevealKey}`}
-                    unit={state.unitSystem}
-                    weightLogs={state.weightLogs}
-                    measurementLogs={state.measurementLogs}
-                    goals={state.goals}
-                    wins={state.wins}
-                    onAddWeight={handleAddWeight}
-                    onOpenWeeklyCheckIn={() => setCheckInOpen(true)}
-                    onNavigate={setActiveTab}
-                  />
-                )}
+                <Suspense
+                  fallback={
+                    <div className="glass-board rounded-2xl p-6 text-sm text-blue-100/75">
+                      {t.loadingWorkspace}
+                    </div>
+                  }
+                >
+                  {activeTab === 'overview' && (
+                    <OverviewView
+                      key={`overview-${introRevealKey}`}
+                      unit={state.unitSystem}
+                      weightLogs={state.weightLogs}
+                      measurementLogs={state.measurementLogs}
+                      goals={state.goals}
+                      wins={state.wins}
+                      onAddWeight={handleAddWeight}
+                      onOpenWeeklyCheckIn={() => setCheckInOpen(true)}
+                      onNavigate={setActiveTab}
+                    />
+                  )}
 
-                {activeTab === 'logs' && (
-                  <LogsView
-                    unit={state.unitSystem}
-                    weightLogs={state.weightLogs}
-                    measurementLogs={state.measurementLogs}
-                    goals={state.goals}
-                    onAddWeight={handleAddWeight}
-                    onDeleteWeight={handleDeleteWeight}
-                    onAddMeasurement={handleAddMeasurement}
-                    onDeleteMeasurement={handleDeleteMeasurement}
-                  />
-                )}
+                  {activeTab === 'logs' && (
+                    <LogsView
+                      unit={state.unitSystem}
+                      weightLogs={state.weightLogs}
+                      measurementLogs={state.measurementLogs}
+                      goals={state.goals}
+                      onAddWeight={handleAddWeight}
+                      onDeleteWeight={handleDeleteWeight}
+                      onAddMeasurement={handleAddMeasurement}
+                      onDeleteMeasurement={handleDeleteMeasurement}
+                    />
+                  )}
 
-                {activeTab === 'photos' && (
-                  <PhotosCompareView
-                    unit={state.unitSystem}
-                    photoSets={photoSets}
-                    weightLogs={state.weightLogs}
-                    measurementLogs={state.measurementLogs}
-                    onSavePhotoSet={handleSavePhotoSet}
-                    onDeletePhotoSet={handleDeletePhotoSet}
-                  />
-                )}
+                  {activeTab === 'photos' && (
+                    <PhotosCompareView
+                      unit={state.unitSystem}
+                      photoSets={photoSets}
+                      weightLogs={state.weightLogs}
+                      measurementLogs={state.measurementLogs}
+                      onSavePhotoSet={handleSavePhotoSet}
+                      onDeletePhotoSet={handleDeletePhotoSet}
+                    />
+                  )}
 
-                {activeTab === 'goals' && (
-                  <GoalsSizesView
-                    unit={state.unitSystem}
-                    goals={state.goals}
-                    weightLogs={state.weightLogs}
-                    measurementLogs={state.measurementLogs}
-                    clothingSizes={state.clothingSizes}
-                    wins={state.wins}
-                    isSampleData={state.isSampleData}
-                    onUpdateGoals={handleUpdateGoals}
-                    onAddClothingSize={handleAddClothingSize}
-                    onDeleteClothingSize={handleDeleteClothingSize}
-                    onAddWin={handleAddWin}
-                    onTogglePinWin={handleTogglePinWin}
-                    onDeleteWin={handleDeleteWin}
-                    onClearAllData={handleClearAllData}
-                    onRestoreSampleData={handleRestoreSampleData}
-                  />
-                )}
+                  {activeTab === 'goals' && (
+                    <GoalsSizesView
+                      unit={state.unitSystem}
+                      goals={state.goals}
+                      weightLogs={state.weightLogs}
+                      measurementLogs={state.measurementLogs}
+                      clothingSizes={state.clothingSizes}
+                      wins={state.wins}
+                      isSampleData={state.isSampleData}
+                      onUpdateGoals={handleUpdateGoals}
+                      onAddClothingSize={handleAddClothingSize}
+                      onDeleteClothingSize={handleDeleteClothingSize}
+                      onAddWin={handleAddWin}
+                      onTogglePinWin={handleTogglePinWin}
+                      onDeleteWin={handleDeleteWin}
+                      onClearAllData={handleClearAllData}
+                      onRestoreSampleData={handleRestoreSampleData}
+                    />
+                  )}
 
-                {activeTab === 'assistant' && (
-                  <MaloxieAiView
-                    state={state}
-                    photoSets={photoSets}
-                    reducedEffects={reduceEffects}
-                    onNavigate={setActiveTab}
-                    onOpenWeeklyCheckIn={() => setCheckInOpen(true)}
-                  />
-                )}
+                  {activeTab === 'reminders' && (
+                    <TimersRemindersView onToast={(msg) => setToastMessage(msg)} />
+                  )}
+
+                  {activeTab === 'assistant' && (
+                    <MaloxieAiView
+                      state={state}
+                      photoSets={photoSets}
+                      reducedEffects={reduceEffects}
+                      onNavigate={setActiveTab}
+                      onOpenWeeklyCheckIn={() => setCheckInOpen(true)}
+                    />
+                  )}
+                </Suspense>
               </main>
             </div>
 
@@ -749,30 +995,49 @@ export default function App() {
                   ) : (
                     <Orbit className="w-4 h-4 text-sky-300 shrink-0" />
                   )}
-                  <span>Maloxie AI</span>
+                  <span>{t.navAssistant}</span>
                 </AppButton>
               </div>
             )}
 
             {/* Weekly Check-In Modal */}
-            <WeeklyCheckInModal
-              isOpen={checkInOpen}
-              unit={state.unitSystem}
-              onClose={() => setCheckInOpen(false)}
-              onSubmitCheckIn={handleWeeklyCheckInSubmit}
-            />
+            {checkInOpen && (
+              <Suspense fallback={null}>
+                <WeeklyCheckInModal
+                  isOpen={checkInOpen}
+                  unit={state.unitSystem}
+                  onClose={() => setCheckInOpen(false)}
+                  onSubmitCheckIn={handleWeeklyCheckInSubmit}
+                />
+              </Suspense>
+            )}
+
+            {/* Support / Issue Modal */}
+            {supportOpen && (
+              <Suspense fallback={null}>
+                <SupportModal
+                  isOpen={supportOpen}
+                  userEmail={authUser?.email}
+                  onClose={() => setSupportOpen(false)}
+                />
+              </Suspense>
+            )}
           </>
         )}
 
-        {/* Glass Slab Logo Scatter Intro */}
-        <IntroOverlay
-          isOpen={showIntro}
-          reducedEffects={reduceEffects}
-          onComplete={() => {
-            setShowIntro(false);
-            setIntroRevealKey((k) => (k === 0 ? 1 : k));
-          }}
-        />
+        {/* Metallic Paint Logo Intro */}
+        {showIntro && (
+          <Suspense fallback={null}>
+            <IntroOverlay
+              isOpen={showIntro}
+              reducedEffects={reduceEffects}
+              onComplete={() => {
+                setShowIntro(false);
+                setIntroRevealKey((k) => (k === 0 ? 1 : k));
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     </SoapBubbleMaterial>
   );

@@ -8,6 +8,7 @@ import {
   generateMaloxieReply,
 } from '../utils/maloxieAssistant';
 import { formatMeasure, formatWeight, formatWeightDelta, generateId } from '../utils/units';
+import { useLanguage } from '../i18n/LanguageContext';
 import { AnimatedContent } from './ui/animated-content';
 import { AppButton } from './ui/app-button';
 import Strands from './ui/strands';
@@ -61,6 +62,7 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
   onNavigate,
   onOpenWeeklyCheckIn,
 }) => {
+  const { t } = useLanguage();
   const [input, setInput] = useState('');
   const [isResponding, setIsResponding] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -205,7 +207,7 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
                 Maloxie AI
               </h2>
               <p className="text-xs sm:text-sm text-blue-200/75">
-                Built-in progress assistant powered directly by your saved tracker data.
+                {t.aiSubtitle}
               </p>
             </div>
 
@@ -246,35 +248,35 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
 
             <p className="text-center text-xs text-sky-200/65">
               {isResponding
-                ? 'Analyzing your Maloxie logs...'
+                ? t.aiAnalyzing
                 : reducedEffects
-                  ? 'Reduced effects mode active'
-                  : 'Move pointer across or tap the orb'}
+                  ? t.aiReducedHint
+                  : t.aiOrbHint}
             </p>
           </div>
 
           {/* Live Built-In Data Readout */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 py-4 border-y border-white/12">
             <div>
-              <span className="text-xs text-blue-200/65 block">Current Weight</span>
+              <span className="text-xs text-blue-200/65 block">{t.currentWeight}</span>
               <span className="font-mono-num text-base font-semibold text-white">
                 {snapshot.currentWeight}
               </span>
             </div>
             <div>
-              <span className="text-xs text-blue-200/65 block">Total Change</span>
+              <span className="text-xs text-blue-200/65 block">{t.aiTotalChange}</span>
               <span className="font-mono-num text-base font-semibold text-sky-300">
                 {snapshot.weightChange}
               </span>
             </div>
             <div>
-              <span className="text-xs text-blue-200/65 block">Latest Waist</span>
+              <span className="text-xs text-blue-200/65 block">{t.aiLatestWaist}</span>
               <span className="font-mono-num text-base font-semibold text-white">
                 {snapshot.waist}
               </span>
             </div>
             <div>
-              <span className="text-xs text-blue-200/65 block">Goal Complete</span>
+              <span className="text-xs text-blue-200/65 block">{t.aiGoalComplete}</span>
               <span className="font-mono-num text-base font-semibold text-indigo-300">
                 {snapshot.goalPct}
               </span>
@@ -284,7 +286,7 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
           {/* Suggested One-Tap Questions */}
           <div className="space-y-2">
             <span className="text-xs font-medium text-blue-200/75 block">
-              Quick insights
+              {t.aiQuickInsights}
             </span>
             <div className="flex flex-col gap-1.5">
               {QUICK_PROMPTS.map((prompt) => (
@@ -317,14 +319,14 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
           <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="min-w-0">
               <h3 className="font-display font-semibold text-lg text-white truncate">
-                Personal Progress Assistant
+                {t.aiAssistantTitle}
               </h3>
               <div className="flex flex-wrap items-center gap-2 text-xs text-blue-200/70 tabular-nums">
-                <span>{snapshot.weightCount} weight logs</span>
+                <span>{snapshot.weightCount} {t.logsCount}</span>
                 <span aria-hidden="true">·</span>
-                <span>{snapshot.measureCount} measurement sets</span>
+                <span>{snapshot.measureCount}</span>
                 <span aria-hidden="true">·</span>
-                <span>{snapshot.photoCount} photo sets</span>
+                <span>{snapshot.photoCount}</span>
               </div>
             </div>
 
@@ -333,10 +335,10 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
                 variant="secondary"
                 size="xs"
                 onClick={handleClearChat}
-                title="Reset conversation"
+                title={t.aiResetChat}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset Chat
+                {t.aiResetChat}
               </AppButton>
             </div>
           </div>
@@ -351,7 +353,7 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
                       {msg.text}
                     </div>
                     <span className="text-[11px] text-blue-200/50 tabular-nums px-1">
-                      You · {msg.timestamp}
+                      {t.aiYou} · {msg.timestamp}
                     </span>
                   </div>
                 );
@@ -460,9 +462,9 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
 
             {isResponding && (
               <div className="flex flex-col items-start gap-1.5">
-                <span className="text-xs text-sky-300/80">Maloxie AI · Computing response</span>
+                <span className="text-xs text-sky-300/80">{t.aiComputing}</span>
                 <div className="rounded-2xl rounded-tl-sm bg-white/[0.04] border border-white/10 px-4 py-3 text-sm text-blue-200/75">
-                  Reviewing your latest logs and measurements...
+                  {t.aiReviewing}
                 </div>
               </div>
             )}
@@ -480,14 +482,14 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <label htmlFor="maloxie-ai-input" className="sr-only">
-                Ask Maloxie AI a question about your progress
+                {t.aiInputPlaceholder}
               </label>
               <input
                 id="maloxie-ai-input"
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about your weight pace, waist, BMI, clothing fit, photos, or next step..."
+                placeholder={t.aiInputPlaceholder}
                 className="flex-1 min-w-0 h-10 px-4 rounded-xl bg-white/[0.06] border border-white/14 text-sm text-white placeholder:text-blue-200/45 focus:outline-none focus:border-sky-300/60 focus:ring-2 focus:ring-sky-400/20 transition-colors"
               />
               <AppButton
@@ -497,7 +499,7 @@ export const MaloxieAiView: React.FC<MaloxieAiViewProps> = ({
                 disabled={!input.trim() || isResponding}
               >
                 <Send className="w-4 h-4" />
-                <span>Ask</span>
+                <span>{t.aiAskButton}</span>
               </AppButton>
             </div>
           </form>

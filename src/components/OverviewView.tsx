@@ -32,6 +32,7 @@ import {
 import { MeasurementTrendChart, WeightTrendChart } from './Charts';
 import { AnimatedContent } from './ui/animated-content';
 import { AppButton } from './ui/app-button';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface OverviewViewProps {
   unit: UnitSystem;
@@ -54,6 +55,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenWeeklyCheckIn,
   onNavigate,
 }) => {
+  const { t } = useLanguage();
   const [date, setDate] = useState(todayIsoDate());
   const [weightInput, setWeightInput] = useState('');
   const [bodyFatInput, setBodyFatInput] = useState('');
@@ -205,21 +207,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="lg:col-span-8 glass-board-hero rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex-1 min-w-0 w-full">
             <p className="text-xs font-medium text-sky-300">
-              Active Transformation Goal
+              {t.activeGoal}
             </p>
             <h2 className="text-2xl sm:text-3xl font-display font-semibold text-white mt-1 leading-tight text-balance">
               {goals.goalTitle || 'Body Transformation'}
             </h2>
             <p className="text-sm text-blue-100/80 mt-1.5">
               {latestWeight && goals.targetWeightKg !== undefined
-                ? `${formatWeight(Math.abs(latestWeight.weightKg - goals.targetWeightKg), unit)} remaining to target weight (${formatWeight(goals.targetWeightKg, unit)})`
-                : 'Configure your target weight and measurements in Goals & Sizes.'}
+                ? `${formatWeight(Math.abs(latestWeight.weightKg - goals.targetWeightKg), unit)} ${t.remainingToTarget} (${formatWeight(goals.targetWeightKg, unit)})`
+                : t.configureGoalsHint}
             </p>
 
             {/* 3 Inline Sub-Metrics */}
             <div className="grid grid-cols-3 gap-3 mt-5">
               <div className="glass-subcard rounded-xl p-3">
-                <span className="text-[11px] text-blue-200/75 block">Net Weight</span>
+                <span className="text-[11px] text-blue-200/75 block">{t.netWeight}</span>
                 <span className="text-base sm:text-lg font-semibold font-mono-num text-white mt-0.5 block">
                   {sortedWeightsAsc.length >= 2
                     ? formatWeightDelta(weightDeltaKg, unit)
@@ -227,13 +229,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </span>
               </div>
               <div className="glass-subcard rounded-xl p-3">
-                <span className="text-[11px] text-blue-200/75 block">Waist Delta</span>
+                <span className="text-[11px] text-blue-200/75 block">{t.waistDelta}</span>
                 <span className="text-base sm:text-lg font-semibold font-mono-num text-emerald-300 mt-0.5 block">
                   {waistDeltaCm !== null ? formatMeasureDelta(waistDeltaCm, unit) : '—'}
                 </span>
               </div>
               <div className="glass-subcard rounded-xl p-3">
-                <span className="text-[11px] text-blue-200/75 block">Logs</span>
+                <span className="text-[11px] text-blue-200/75 block">{t.logsCount}</span>
                 <span className="text-base sm:text-lg font-semibold font-mono-num text-white mt-0.5 block">
                   {weightLogs.length}
                 </span>
@@ -247,14 +249,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 onClick={onOpenWeeklyCheckIn}
               >
                 <Plus className="w-4 h-4" />
-                Weekly Check-In
+                {t.weeklyCheckIn}
               </AppButton>
               <AppButton
                 variant="secondary"
                 size="sm"
                 onClick={() => onNavigate('goals')}
               >
-                Edit Targets
+                {t.editTargets}
               </AppButton>
             </div>
           </div>
@@ -294,7 +296,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <span className="text-3xl font-display font-bold text-white font-mono-num">
                   {goalPct}%
                 </span>
-                <span className="text-[11px] text-blue-200/75">Goal</span>
+                <span className="text-[11px] text-blue-200/75">{t.goalLabel}</span>
               </div>
             </div>
           </div>
@@ -306,7 +308,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
                 <span className="text-xs text-sky-300 font-medium block">
-                  Monthly Summary
+                  {t.monthlySummary}
                 </span>
                 <h3 className="text-base font-semibold text-white">
                   {formatMonthLabel(activeMonth)}
@@ -330,7 +332,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div className="mt-3 space-y-2.5">
               <div className="glass-subcard rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-blue-200/80">Monthly Weight Change</span>
+                <span className="text-blue-200/80">{t.monthlyWeightChange}</span>
                 <span
                   className={`font-mono-num font-semibold ${
                     (monthlySummary.netW ?? 0) <= 0 ? 'text-emerald-300' : 'text-amber-300'
@@ -343,7 +345,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div className="glass-subcard rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-blue-200/80">Monthly Average</span>
+                <span className="text-blue-200/80">{t.monthlyAverage}</span>
                 <span className="font-mono-num font-semibold text-white">
                   {monthlySummary.avgW !== null
                     ? formatWeight(monthlySummary.avgW, unit)
@@ -352,7 +354,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div className="glass-subcard rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-blue-200/80">Total Tape Delta</span>
+                <span className="text-blue-200/80">{t.totalTapeDelta}</span>
                 <span
                   className={`font-mono-num font-semibold ${
                     (monthlySummary.totalMeasureDeltaCm ?? 0) <= 0
@@ -367,11 +369,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div className="glass-subcard rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-blue-200/80">Avg Energy & Logs</span>
+                <span className="text-blue-200/80">{t.avgEnergyLogs}</span>
                 <span className="font-mono-num font-semibold text-white">
                   {monthlySummary.avgEnergy !== null
-                    ? `${monthlySummary.avgEnergy.toFixed(1)}/5 · ${monthlySummary.checkIns} logs`
-                    : `${monthlySummary.checkIns} logs`}
+                    ? `${monthlySummary.avgEnergy.toFixed(1)}/5 · ${monthlySummary.checkIns}`
+                    : `${monthlySummary.checkIns}`}
                 </span>
               </div>
             </div>
@@ -405,7 +407,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="glass-board rounded-2xl p-5 cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs text-blue-200/75">
-            <span>Current Weight</span>
+            <span>{t.currentWeight}</span>
             <ArrowUpRight className="w-4 h-4 text-sky-300" />
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -428,7 +430,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             )}
           </div>
           <p className="text-xs text-blue-200/60 mt-2 font-mono-num">
-            {latestWeight ? formatDateShort(latestWeight.date) : 'No entries yet'}
+            {latestWeight ? formatDateShort(latestWeight.date) : t.noEntriesYet}
           </p>
         </motion.div>
 
@@ -441,7 +443,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="glass-board rounded-2xl p-5 cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs text-blue-200/75">
-            <span>Waist Measurement</span>
+            <span>{t.waistMeasurement}</span>
             <ArrowUpRight className="w-4 h-4 text-sky-300" />
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -460,8 +462,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <p className="text-xs text-blue-200/60 mt-2 font-mono-num">
             {goals.targetMeasurementsCm.waist !== undefined
-              ? `Target: ${formatMeasure(goals.targetMeasurementsCm.waist, unit)}`
-              : 'Log tape measurements'}
+              ? `${t.targetPrefix}: ${formatMeasure(goals.targetMeasurementsCm.waist, unit)}`
+              : t.logTapeMeasurements}
           </p>
         </motion.div>
 
@@ -478,7 +480,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           }}
         >
           <div className="flex items-center justify-between text-xs text-indigo-100/85">
-            <span>Body Fat %</span>
+            <span>{t.bodyFatPct}</span>
             <ArrowUpRight className="w-4 h-4 text-indigo-200" />
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -493,8 +495,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <p className="text-xs text-indigo-200/75 mt-2 font-mono-num">
             {goals.targetBodyFatPct !== undefined
-              ? `Target: ${goals.targetBodyFatPct.toFixed(1)}%`
-              : 'Optional metric'}
+              ? `${t.targetPrefix}: ${goals.targetBodyFatPct.toFixed(1)}%`
+              : t.optionalMetric}
           </p>
         </motion.div>
 
@@ -507,17 +509,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="glass-board rounded-2xl p-5 cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs text-blue-200/75">
-            <span>Check-In Consistency</span>
+            <span>{t.checkInConsistency}</span>
             <ArrowUpRight className="w-4 h-4 text-sky-300" />
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <span className="text-2xl font-display font-bold text-white font-mono-num">
               {weightLogs.length + measurementLogs.length}
             </span>
-            <span className="text-xs font-medium text-sky-300">Total entries</span>
+            <span className="text-xs font-medium text-sky-300">{t.totalEntries}</span>
           </div>
           <p className="text-xs text-blue-200/60 mt-2">
-            Open Before & After photos
+            {t.openBeforeAfterPhotos}
           </p>
         </motion.div>
       </AnimatedContent>
@@ -557,9 +559,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="lg:col-span-5 glass-board rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-base font-semibold text-white">Quick Weight Log</h3>
+              <h3 className="text-base font-semibold text-white">{t.quickWeightLog}</h3>
               <p className="text-xs text-blue-200/70 mt-0.5">
-                Record a daily or weekly weigh-in with fit notes
+                {t.quickWeightSubtitle}
               </p>
             </div>
             <AppButton
@@ -568,14 +570,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={onOpenWeeklyCheckIn}
               className="shrink-0"
             >
-              Full Weekly Check-In
+              {t.fullWeeklyCheckIn}
             </AppButton>
           </div>
 
           <form onSubmit={handleQuickSubmit} className="space-y-3.5">
             <div className="grid grid-cols-2 gap-3">
               <div className="min-w-0">
-                <label className="block text-xs font-medium text-blue-100/80 mb-1">Date</label>
+                <label className="block text-xs font-medium text-blue-100/80 mb-1">{t.dateLabel}</label>
                 <input
                   type="date"
                   required
@@ -586,7 +588,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                  Cadence
+                  {t.cadenceLabel}
                 </label>
                 <div className="grid grid-cols-2 gap-1 p-0.5 bg-white/8 border border-white/10 rounded-xl">
                   {(['daily', 'weekly'] as const).map((c) => (
@@ -596,9 +598,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       size="xs"
                       fullWidth
                       onClick={() => setCadence(c)}
-                      className="capitalize"
                     >
-                      {c}
+                      {c === 'daily' ? t.daily : t.weekly}
                     </AppButton>
                   ))}
                 </div>
@@ -608,7 +609,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                  Weight ({weightUnitLabel(unit)})
+                  {t.weightLabel} ({weightUnitLabel(unit)})
                 </label>
                 <input
                   type="number"
@@ -622,7 +623,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                  Body Fat % (optional)
+                  {t.bodyFatOptional}
                 </label>
                 <input
                   type="number"
@@ -639,7 +640,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                Energy Level ({energy}/5)
+                {t.energyLevel} ({energy}/5)
               </label>
               <div className="grid grid-cols-5 gap-1.5">
                 {([1, 2, 3, 4, 5] as const).map((lvl) => (
@@ -659,11 +660,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-blue-100/80 mb-1">
-                How clothes fit / Notes
+                {t.clothesFitLabel}
               </label>
               <input
                 type="text"
-                placeholder="e.g., Waistband feels looser, slept 8h..."
+                placeholder={t.clothesFitPlaceholder}
                 value={clothesFit}
                 onChange={(e) => setClothesFit(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl focus:outline-none focus:border-sky-400"
@@ -679,12 +680,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {justSaved ? (
                 <>
                   <Check className="w-4 h-4" />
-                  Entry Saved
+                  {t.entrySaved}
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  Log Weight Entry
+                  {t.logWeightEntry}
                 </>
               )}
             </AppButton>
@@ -698,7 +699,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-sky-300" />
                 <h3 className="text-base font-semibold text-white">
-                  Recent Wins & Motivation
+                  {t.recentWinsTitle}
                 </h3>
               </div>
               <AppButton
@@ -707,14 +708,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 onClick={() => onNavigate('goals')}
                 className="shrink-0"
               >
-                View all
+                {t.viewAll}
                 <ArrowRight className="w-3.5 h-3.5" />
               </AppButton>
             </div>
 
             {pinnedWins.length === 0 ? (
               <p className="text-sm text-blue-200/70">
-                Record your non-scale victories and motivation notes in Goals & Sizes.
+                {t.emptyWinsHint}
               </p>
             ) : (
               <div className="space-y-3">

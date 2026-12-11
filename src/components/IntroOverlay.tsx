@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { AppButton } from './ui/app-button';
 import { extractTransparentLogoPng } from './ui/maloxie-logo';
 import MetallicPaint from './ui/metallic-paint';
@@ -30,6 +31,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   reducedEffects = false,
   onComplete,
 }) => {
+  const { t } = useLanguage();
   const [phase, setPhase] = useState<'reveal' | 'scatter' | 'exit'>('reveal');
   const [logoSrc, setLogoSrc] = useState<string | null>(null);
 
@@ -201,7 +203,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
               transition={{ duration: 0.5, delay: phase === 'reveal' ? 0.75 : 0 }}
               className="mt-2 text-xs sm:text-sm tracking-[0.26em] uppercase text-sky-200/80 font-medium"
             >
-              Body Progress Studio
+              {t.studioTagline}
             </motion.p>
           </div>
 
@@ -256,7 +258,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
             onClick={onComplete}
             className="!fixed bottom-6 right-6 z-20"
           >
-            Skip Intro
+            {t.skipIntro}
           </AppButton>
         </motion.div>
       )}

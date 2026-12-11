@@ -226,7 +226,7 @@ export function LiquidMetal({
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const w = Math.max(1, Math.floor((rect.width || window.innerWidth) * dpr));
       const h = Math.max(1, Math.floor((rect.height || window.innerHeight) * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -246,6 +246,7 @@ export function LiquidMetal({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
+    let lastDraw = 0;
     const startTime = performance.now();
     const variantNum =
       variant === 'midnight'
@@ -262,9 +263,15 @@ export function LiquidMetal({
         return;
       }
 
+      if (!prefersReducedMotion && lastDraw && now - lastDraw < 30) {
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+      lastDraw = now;
+
       const ptr = pointerRef.current;
-      ptr.x += (ptr.targetX - ptr.x) * 0.08;
-      ptr.y += (ptr.targetY - ptr.y) * 0.08;
+      ptr.x += (ptr.targetX - ptr.x) * 0.1;
+      ptr.y += (ptr.targetY - ptr.y) * 0.1;
 
       const elapsed = prefersReducedMotion ? 1.2 : ((now - startTime) / 1000) * speed;
 

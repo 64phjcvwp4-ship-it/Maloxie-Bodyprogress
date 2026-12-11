@@ -6,101 +6,125 @@ interface MaloxieLogoMarkProps {
   className?: string;
 }
 
+const cachedLogoPng = new Map<string, string>();
+const inFlightLogoPng = new Map<string, Promise<string>>();
+
+function computeTransparentLogoPng(src: string): Promise<string> {
+  const cached = cachedLogoPng.get(src);
+  if (cached) return Promise.resolve(cached);
+
+  const pending = inFlightLogoPng.get(src);
+  if (pending) return pending;
+
+  const job = new Promise<string>((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          reject(new Error('Invalid image dimensions'));
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No 2D context'));
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const data = imageData.data;
+
+        let minX = w;
+        let minY = h;
+        let maxX = -1;
+        let maxY = -1;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+            const darkness = Math.max(0, 232 - lum);
+            const alpha = darkness <= 8 ? 0 : Math.min(255, Math.round((darkness / 170) * 255));
+
+            data[idx] = 255;
+            data[idx + 1] = 255;
+            data[idx + 2] = 255;
+            data[idx + 3] = alpha;
+
+            if (alpha > 16) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        let resultUrl: string;
+        if (maxX > minX && maxY > minY) {
+          const pad = 2;
+          const sx = Math.max(0, minX - pad);
+          const sy = Math.max(0, minY - pad);
+          const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
+          const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+
+          const cropped = document.createElement('canvas');
+          cropped.width = sw;
+          cropped.height = sh;
+          const croppedCtx = cropped.getContext('2d');
+          resultUrl = croppedCtx
+            ? (croppedCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh), cropped.toDataURL('image/png'))
+            : canvas.toDataURL('image/png');
+        } else {
+          resultUrl = canvas.toDataURL('image/png');
+        }
+
+        cachedLogoPng.set(src, resultUrl);
+        resolve(resultUrl);
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    img.onerror = () => reject(new Error('Failed to load logo'));
+    img.src = src;
+  }).finally(() => {
+    inFlightLogoPng.delete(src);
+  });
+
+  inFlightLogoPng.set(src, job);
+  return job;
+}
+
 export function extractTransparentLogoPng(
   src: string,
   onSuccess: (dataUrl: string) => void,
   onError?: () => void
 ): () => void {
+  const cached = cachedLogoPng.get(src);
+  if (cached) {
+    onSuccess(cached);
+    return () => {};
+  }
+
   let cancelled = false;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-
-  img.onload = () => {
-    if (cancelled) return;
-    try {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h) {
-        onError?.();
-        return;
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.drawImage(img, 0, 0, w, h);
-      const imageData = ctx.getImageData(0, 0, w, h);
-      const data = imageData.data;
-
-      let minX = w;
-      let minY = h;
-      let maxX = -1;
-      let maxY = -1;
-
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const idx = (y * w + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-
-          // Convert white JPEG background to transparent, dark glyph strokes to crisp white
-          const darkness = Math.max(0, 232 - lum);
-          const alpha = darkness <= 8 ? 0 : Math.min(255, Math.round((darkness / 170) * 255));
-
-          data[idx] = 255;
-          data[idx + 1] = 255;
-          data[idx + 2] = 255;
-          data[idx + 3] = alpha;
-
-          if (alpha > 16) {
-            if (x < minX) minX = x;
-            if (y < minY) minY = y;
-            if (x > maxX) maxX = x;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-
-      ctx.putImageData(imageData, 0, 0);
-
-      if (maxX > minX && maxY > minY) {
-        const pad = 2;
-        const sx = Math.max(0, minX - pad);
-        const sy = Math.max(0, minY - pad);
-        const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
-        const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
-
-        const cropped = document.createElement('canvas');
-        cropped.width = sw;
-        cropped.height = sh;
-        const croppedCtx = cropped.getContext('2d');
-        if (croppedCtx) {
-          croppedCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          if (!cancelled) {
-            onSuccess(cropped.toDataURL('image/png'));
-          }
-          return;
-        }
-      }
-
-      if (!cancelled) {
-        onSuccess(canvas.toDataURL('image/png'));
-      }
-    } catch {
-      onError?.();
-    }
-  };
-
-  img.onerror = () => {
-    if (!cancelled) onError?.();
-  };
-
-  img.src = src;
+  computeTransparentLogoPng(src)
+    .then((dataUrl) => {
+      if (!cancelled) onSuccess(dataUrl);
+    })
+    .catch(() => {
+      if (!cancelled) onError?.();
+    });
 
   return () => {
     cancelled = true;
