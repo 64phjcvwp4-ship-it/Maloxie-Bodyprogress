@@ -56,6 +56,14 @@ const GOAL_MEASUREMENT_KEYS: MeasurementKey[] = [
   'shoulders',
 ];
 
+const isUntouchedDefaultGoal = (g: GoalSettings) =>
+  g.goalTitle === 'My Body Progress Goal' &&
+  g.targetWeightKg === undefined &&
+  g.targetBodyFatPct === undefined &&
+  g.heightCm === undefined &&
+  !g.targetDate &&
+  Object.keys(g.targetMeasurementsCm || {}).length === 0;
+
 export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
   unit,
   goals,
@@ -73,7 +81,9 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
   onClearAllData,
   onRestoreSampleData,
 }) => {
-  const [goalTitle, setGoalTitle] = useState(goals.goalTitle);
+  const [goalTitle, setGoalTitle] = useState(
+    isUntouchedDefaultGoal(goals) ? '' : goals.goalTitle
+  );
   const [targetWeightInput, setTargetWeightInput] = useState(
     goals.targetWeightKg !== undefined
       ? kgToDisplay(goals.targetWeightKg, unit).toFixed(1)
@@ -99,11 +109,19 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
   const [goalsSaved, setGoalsSaved] = useState(false);
 
   useEffect(() => {
+    setGoalTitle(isUntouchedDefaultGoal(goals) ? '' : goals.goalTitle);
     setTargetWeightInput(
       goals.targetWeightKg !== undefined
         ? kgToDisplay(goals.targetWeightKg, unit).toFixed(1)
         : ''
     );
+    setTargetBfInput(
+      goals.targetBodyFatPct !== undefined ? goals.targetBodyFatPct.toFixed(1) : ''
+    );
+    setHeightInput(
+      goals.heightCm !== undefined ? String(Math.round(goals.heightCm)) : ''
+    );
+    setTargetDate(goals.targetDate || '');
     const obj: Partial<Record<MeasurementKey, string>> = {};
     GOAL_MEASUREMENT_KEYS.forEach((k) => {
       const val = goals.targetMeasurementsCm[k];
@@ -171,7 +189,7 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
 
     onUpdateGoals({
       ...goals,
-      goalTitle: goalTitle.trim() || 'Body Progress Goal',
+      goalTitle: goalTitle.trim() || 'My Body Progress Goal',
       targetWeightKg:
         parsedW && !Number.isNaN(parsedW) ? displayToKg(parsedW, unit) : undefined,
       targetBodyFatPct: parsedBf && !Number.isNaN(parsedBf) ? parsedBf : undefined,
@@ -750,8 +768,8 @@ export const GoalsSizesView: React.FC<GoalsSizesViewProps> = ({
           <h4 className="text-sm font-semibold text-white">Your Tracker Data</h4>
           <p className="text-xs text-blue-200/70 mt-0.5">
             {isSampleData
-              ? 'Currently showing 12-week Maloxie sample progress data. Clear it anytime to start your own clean log.'
-              : 'All logs, goals, and photos are saved locally in your browser.'}
+              ? 'Currently showing sample progress data. Clear it anytime to start your own clean log.'
+              : 'All logs, goals, and photos are saved privately to your Maloxie account.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -189,6 +189,14 @@ async function seedUserCollections(
   state: TrackerState,
   photoSets: ProgressPhotoSet[]
 ): Promise<void> {
+  const totalDocs =
+    state.weightLogs.length +
+    state.measurementLogs.length +
+    state.clothingSizes.length +
+    state.wins.length +
+    photoSets.length;
+  if (totalDocs === 0) return;
+
   const batch = writeBatch(db);
   const ts = serverTimestamp();
 
@@ -258,14 +266,29 @@ export async function ensureUserWorkspaceAndProfile(user: User): Promise<void> {
   }
 
   if (!workspaceExists) {
-    const initialState = loadTrackerState();
-    const initialPhotos = await loadPhotoSets(initialState.isSampleData);
+    const localState = loadTrackerState();
+    const hasCustomLocalEntries =
+      !localState.isSampleData &&
+      (localState.weightLogs.length > 0 ||
+        localState.measurementLogs.length > 0 ||
+        localState.clothingSizes.length > 0 ||
+        localState.wins.length > 0 ||
+        localState.goals.targetWeightKg !== undefined ||
+        localState.goals.targetBodyFatPct !== undefined ||
+        localState.goals.heightCm !== undefined ||
+        Boolean(localState.goals.targetDate) ||
+        Object.keys(localState.goals.targetMeasurementsCm || {}).length > 0);
+
+    const initialState = hasCustomLocalEntries
+      ? localState
+      : getEmptyTrackerState(localState.unitSystem === 'metric' ? 'metric' : 'imperial');
+    const initialPhotos = hasCustomLocalEntries ? await loadPhotoSets(false) : [];
 
     try {
       await setDoc(workspaceRef, {
         ownerId: uid,
         unitSystem: initialState.unitSystem === 'metric' ? 'metric' : 'imperial',
-        isSampleData: Boolean(initialState.isSampleData),
+        isSampleData: false,
         goals: sanitizeGoals(initialState.goals),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

@@ -53,11 +53,11 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
     getNotificationPermission()
   );
   const [timer, setTimer] = useState<PersistedTimerState>(() => loadTimerState());
-  const [customMinutes, setCustomMinutes] = useState('3');
+  const [customMinutes, setCustomMinutes] = useState('');
 
   const [reminders, setReminders] = useState<HabitReminder[]>(() => loadHabitReminders());
   const [newTitle, setNewTitle] = useState('');
-  const [newTime, setNewTime] = useState('08:00');
+  const [newTime, setNewTime] = useState('');
   const [newCadence, setNewCadence] = useState<HabitCadence>('daily');
 
   // Sync live countdown every 1s only while running & mounted
@@ -193,6 +193,7 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
     };
     persistReminders([created, ...reminders]);
     setNewTitle('');
+    setNewTime('');
   };
 
   const toggleReminder = async (id: string) => {
@@ -302,7 +303,11 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
                   : 'bg-white/8 border-white/15 text-blue-200/80'
               }`}
             >
-              {timer.running ? t.timerRunning : timer.remainingSec < timer.durationSec ? t.timerPaused : t.timerReady}
+              {timer.running
+                ? t.timerRunning
+                : timer.durationSec > 0 && timer.remainingSec < timer.durationSec
+                  ? t.timerPaused
+                  : t.timerReady}
             </span>
           </div>
 
@@ -368,9 +373,10 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
                 step="0.5"
                 min="0.1"
                 max="120"
+                placeholder="3"
                 value={customMinutes}
                 onChange={(e) => setCustomMinutes(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white rounded-xl font-mono-num focus:outline-none focus:border-sky-400"
+                className="w-full px-3 py-2 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num focus:outline-none focus:border-sky-400"
               />
             </div>
             <AppButton type="submit" variant="secondary" size="sm">
@@ -384,6 +390,7 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
               variant="primary"
               size="md"
               fullWidth
+              disabled={!timer.running && timer.remainingSec <= 0 && timer.durationSec <= 0}
               onClick={() => void handleStartPause()}
             >
               {timer.running ? (
@@ -406,6 +413,7 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
               variant="ghost"
               size="md"
               fullWidth
+              disabled={timer.durationSec <= 0}
               onClick={handleReset}
             >
               <RotateCcw className="w-4 h-4" />
@@ -476,7 +484,12 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
           </form>
 
           <div className="space-y-3">
-            {reminders.map((rem) => (
+            {reminders.length === 0 ? (
+              <div className="py-8 px-4 text-center text-sm text-blue-200/70 border border-dashed border-white/15 rounded-xl">
+                No habit reminders added yet. Enter a habit title, time, and cadence above to create your own.
+              </div>
+            ) : (
+              reminders.map((rem) => (
               <div
                 key={rem.id}
                 className="glass-subcard rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
@@ -525,7 +538,8 @@ export const TimersRemindersView: React.FC<TimersRemindersViewProps> = ({ onToas
                   </AppIconButton>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </AnimatedContent>
       </div>

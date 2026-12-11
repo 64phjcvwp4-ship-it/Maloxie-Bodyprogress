@@ -49,7 +49,8 @@ export function loadTimerState(): PersistedTimerState {
     const raw = localStorage.getItem(TIMER_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
-      const durationSec = typeof parsed.durationSec === 'number' && parsed.durationSec > 0 ? parsed.durationSec : 90;
+      const durationSec =
+        typeof parsed.durationSec === 'number' && parsed.durationSec >= 0 ? parsed.durationSec : 0;
       const running = Boolean(parsed.running);
       const endTimestampMs = typeof parsed.endTimestampMs === 'number' ? parsed.endTimestampMs : null;
       let remainingSec = typeof parsed.remainingSec === 'number' ? parsed.remainingSec : durationSec;
@@ -57,7 +58,7 @@ export function loadTimerState(): PersistedTimerState {
         remainingSec = Math.max(0, Math.ceil((endTimestampMs - Date.now()) / 1000));
       }
       return {
-        label: typeof parsed.label === 'string' && parsed.label ? parsed.label : 'Rest Set',
+        label: typeof parsed.label === 'string' ? parsed.label : '',
         durationSec,
         remainingSec,
         running: running && remainingSec > 0,
@@ -68,9 +69,9 @@ export function loadTimerState(): PersistedTimerState {
     // Ignore storage read errors
   }
   return {
-    label: 'Rest Set',
-    durationSec: 90,
-    remainingSec: 90,
+    label: '',
+    durationSec: 0,
+    remainingSec: 0,
     running: false,
     endTimestampMs: null,
   };
@@ -94,7 +95,7 @@ export function loadHabitReminders(): HabitReminder[] {
   } catch {
     // Ignore storage read errors
   }
-  return DEFAULT_HABIT_REMINDERS;
+  return [];
 }
 
 export function saveHabitReminders(list: HabitReminder[]): void {

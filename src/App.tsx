@@ -71,7 +71,7 @@ import {
   saveHabitReminders,
   saveTimerState,
 } from './utils/notifications';
-import { getEmptyTrackerState } from './utils/storage';
+import { clearAllPhotoSetsFromDb, getEmptyTrackerState } from './utils/storage';
 import { generateId } from './utils/units';
 
 const OverviewView = lazy(() =>
@@ -429,6 +429,12 @@ export default function App() {
   const handleClearAllData = async () => {
     setPhotoSets([]);
     setState((prev) => getEmptyTrackerState(prev.unitSystem));
+    try {
+      localStorage.removeItem('maloxie_tracker_state_v1');
+      await clearAllPhotoSetsFromDb();
+    } catch {
+      // Ignore local cleanup errors
+    }
     if (uid) await clearAllUserDataInDb(uid, state.unitSystem);
   };
 

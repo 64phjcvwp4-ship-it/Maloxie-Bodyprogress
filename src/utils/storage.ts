@@ -346,7 +346,7 @@ export function loadTrackerState(): TrackerState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return getSampleTrackerState();
+      return getEmptyTrackerState();
     }
     const parsed = JSON.parse(raw) as Partial<TrackerState>;
     const fallback = getEmptyTrackerState(parsed.unitSystem || 'imperial');
@@ -359,7 +359,7 @@ export function loadTrackerState(): TrackerState {
       },
     };
   } catch {
-    return getSampleTrackerState();
+    return getEmptyTrackerState();
   }
 }
 
