@@ -371,6 +371,43 @@ export function saveTrackerState(state: TrackerState): void {
   }
 }
 
+const USER_CACHE_PREFIX = 'maloxie_tracker_cache_v1_';
+
+export function loadCachedTrackerStateForUser(uid: string): TrackerState | null {
+  try {
+    const raw = localStorage.getItem(`${USER_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TrackerState>;
+    const fallback = getEmptyTrackerState(parsed.unitSystem || 'imperial');
+    return {
+      ...fallback,
+      ...parsed,
+      goals: {
+        ...fallback.goals,
+        ...(parsed.goals || {}),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedTrackerStateForUser(uid: string, state: TrackerState): void {
+  try {
+    localStorage.setItem(`${USER_CACHE_PREFIX}${uid}`, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearCachedTrackerStateForUser(uid: string): void {
+  try {
+    localStorage.removeItem(`${USER_CACHE_PREFIX}${uid}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function openPhotosDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);

@@ -57,6 +57,12 @@ export interface TranslationStrings {
   installDesktopStep2: string;
   installOpenNewTab: string;
   close: string;
+  continueOffline: string;
+  offlineModeTitle: string;
+  offlineModeSavedLocal: string;
+  signInToSync: string;
+  offlineReadyToast: string;
+  offlineHint: string;
 
   // Support Modal
   supportTitle: string;
@@ -213,6 +219,12 @@ const en: TranslationStrings = {
   installDesktopStep2: '2. Or open the browser menu and select "Install Maloxie".',
   installOpenNewTab: 'Open in New Tab for 1-Tap Install',
   close: 'Close',
+  continueOffline: 'Continue Offline',
+  offlineModeTitle: 'Offline Mode',
+  offlineModeSavedLocal: 'Saved locally on this device',
+  signInToSync: 'Sign in to sync',
+  offlineReadyToast: 'Ready for offline use',
+  offlineHint: 'Use Maloxie without internet — logs, goals, and photos stay on this device.',
 
   supportTitle: 'Contact Maloxie Support',
   supportSubtitle: 'Need help or spotted a bug? Send details directly to our support inbox.',
@@ -366,6 +378,12 @@ const fr: TranslationStrings = {
   installDesktopStep2: '2. Ou ouvrez le menu du navigateur et choisissez « Installer Maloxie ».',
   installOpenNewTab: 'Ouvrir dans un nouvel onglet pour installer',
   close: 'Fermer',
+  continueOffline: 'Continuer hors ligne',
+  offlineModeTitle: 'Mode hors ligne',
+  offlineModeSavedLocal: 'Enregistré sur cet appareil',
+  signInToSync: 'Se connecter',
+  offlineReadyToast: 'Prêt pour une utilisation hors ligne',
+  offlineHint: 'Utilisez Maloxie sans internet — vos données restent enregistrées sur cet appareil.',
 
   supportTitle: 'Contacter le support Maloxie',
   supportSubtitle: 'Un souci ou une question ? Écrivez directement à notre équipe.',
@@ -519,6 +537,12 @@ const es: TranslationStrings = {
   installDesktopStep2: '2. O abre el menú del navegador y elige "Instalar Maloxie".',
   installOpenNewTab: 'Abrir en nueva pestaña para instalar',
   close: 'Cerrar',
+  continueOffline: 'Continuar sin conexión',
+  offlineModeTitle: 'Modo sin conexión',
+  offlineModeSavedLocal: 'Guardado en este dispositivo',
+  signInToSync: 'Iniciar sesión',
+  offlineReadyToast: 'Listo para usar sin conexión',
+  offlineHint: 'Usa Maloxie sin internet: tus datos se guardan en este dispositivo.',
 
   supportTitle: 'Contactar soporte de Maloxie',
   supportSubtitle: '¿Tienes problemas o comentarios? Escríbenos directamente.',
@@ -672,6 +696,12 @@ const it: TranslationStrings = {
   installDesktopStep2: '2. Oppure apri il menu del browser e seleziona "Installa Maloxie".',
   installOpenNewTab: 'Apri in nuova scheda per installare',
   close: 'Chiudi',
+  continueOffline: 'Continua offline',
+  offlineModeTitle: 'Modalità offline',
+  offlineModeSavedLocal: 'Salvato su questo dispositivo',
+  signInToSync: 'Accedi',
+  offlineReadyToast: 'Pronto per l’uso offline',
+  offlineHint: 'Usa Maloxie senza internet: i dati restano salvati su questo dispositivo.',
 
   supportTitle: 'Contatta il supporto Maloxie',
   supportSubtitle: 'Hai riscontrato un problema? Invia i dettagli al nostro team.',
@@ -825,6 +855,12 @@ const pt: TranslationStrings = {
   installDesktopStep2: '2. Ou abra o menu do navegador e selecione "Instalar Maloxie".',
   installOpenNewTab: 'Abrir num novo separador para instalar',
   close: 'Fechar',
+  continueOffline: 'Continuar offline',
+  offlineModeTitle: 'Modo offline',
+  offlineModeSavedLocal: 'Guardado neste dispositivo',
+  signInToSync: 'Iniciar sessão',
+  offlineReadyToast: 'Pronto para uso offline',
+  offlineHint: 'Use a Maloxie sem internet — os seus dados ficam guardados neste dispositivo.',
 
   supportTitle: 'Contactar suporte Maloxie',
   supportSubtitle: 'Encontrou algum problema? Envie os detalhes para a nossa equipa.',
@@ -978,6 +1014,12 @@ const ja: TranslationStrings = {
   installDesktopStep2: '2. またはブラウザのメニューから「Maloxie をインストール」を選択します。',
   installOpenNewTab: '新しいタブで開いてインストール',
   close: '閉じる',
+  continueOffline: 'オフラインで続行',
+  offlineModeTitle: 'オフラインモード',
+  offlineModeSavedLocal: 'この端末に保存済み',
+  signInToSync: 'サインイン',
+  offlineReadyToast: 'オフライン利用の準備完了',
+  offlineHint: 'ネット接続なしで利用できます。データは端末内に保存されます。',
 
   supportTitle: 'Maloxie サポートに連絡',
   supportSubtitle: '不具合やご要望がございましたら、サポート宛にご連絡ください。',

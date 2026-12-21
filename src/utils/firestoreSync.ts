@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { OperationType, db, handleFirestoreError } from '../firebase';
+import { OperationType, db, handleFirestoreError, isOfflineError } from '../firebase';
 import {
   ClothingSizeEntry,
   GoalSettings,
@@ -253,6 +253,10 @@ async function seedUserCollections(
 }
 
 export async function ensureUserWorkspaceAndProfile(user: User): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+
   const uid = user.uid;
   const workspaceRef = doc(db, 'users', uid);
   const profileRef = doc(db, 'users', uid, 'private', 'profile');
@@ -262,6 +266,7 @@ export async function ensureUserWorkspaceAndProfile(user: User): Promise<void> {
     const snap = await getDoc(workspaceRef);
     workspaceExists = snap.exists();
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.GET, `users/${uid}`);
   }
 
@@ -367,7 +372,10 @@ export function subscribeUserTracker(
           goals: sanitizeGoals((data.goals || getEmptyTrackerState().goals) as GoalSettings),
         });
       },
-      (error) => handleFirestoreError(error, OperationType.GET, `users/${uid}`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+      }
     )
   );
 
@@ -390,7 +398,10 @@ export function subscribeUserTracker(
         });
         callbacks.onWeightLogs(rows);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/weightLogs`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/weightLogs`);
+      }
     )
   );
 
@@ -409,7 +420,10 @@ export function subscribeUserTracker(
         });
         callbacks.onMeasurementLogs(rows);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/measurementLogs`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/measurementLogs`);
+      }
     )
   );
 
@@ -430,7 +444,10 @@ export function subscribeUserTracker(
         });
         callbacks.onClothingSizes(rows);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/clothingSizes`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/clothingSizes`);
+      }
     )
   );
 
@@ -451,7 +468,10 @@ export function subscribeUserTracker(
         });
         callbacks.onWins(rows);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/wins`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/wins`);
+      }
     )
   );
 
@@ -473,7 +493,10 @@ export function subscribeUserTracker(
           .sort((a, b) => b.date.localeCompare(a.date));
         callbacks.onPhotoSets(rows);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/photoSets`)
+      (error) => {
+        if (isOfflineError(error)) return;
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/photoSets`);
+      }
     )
   );
 
@@ -490,6 +513,7 @@ export async function updateUnitSystemInDb(uid: string, unitSystem: UnitSystem):
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -502,6 +526,7 @@ export async function updateGoalsInDb(uid: string, goals: GoalSettings): Promise
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -520,6 +545,7 @@ export async function addWeightLogInDb(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -530,6 +556,7 @@ export async function deleteWeightLogInDb(uid: string, id: string): Promise<void
   try {
     await deleteDoc(doc(db, 'users', uid, 'weightLogs', docId));
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -548,6 +575,7 @@ export async function addMeasurementLogInDb(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -558,6 +586,7 @@ export async function deleteMeasurementLogInDb(uid: string, id: string): Promise
   try {
     await deleteDoc(doc(db, 'users', uid, 'measurementLogs', docId));
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -576,6 +605,7 @@ export async function addClothingSizeInDb(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -586,6 +616,7 @@ export async function deleteClothingSizeInDb(uid: string, id: string): Promise<v
   try {
     await deleteDoc(doc(db, 'users', uid, 'clothingSizes', docId));
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -604,6 +635,7 @@ export async function addWinNoteInDb(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -617,6 +649,7 @@ export async function togglePinWinInDb(uid: string, id: string, pinned: boolean)
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -627,18 +660,27 @@ export async function deleteWinNoteInDb(uid: string, id: string): Promise<void> 
   try {
     await deleteDoc(doc(db, 'users', uid, 'wins', docId));
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
-export async function savePhotoSetInDb(uid: string, photoSet: ProgressPhotoSet): Promise<void> {
+export async function savePhotoSetInDb(
+  uid: string,
+  photoSet: ProgressPhotoSet,
+  isExisting?: boolean
+): Promise<void> {
   const docId = sanitizeId(photoSet.id);
   const path = `users/${uid}/photoSets/${docId}`;
   const ref = doc(db, 'users', uid, 'photoSets', docId);
   try {
-    const snap = await getDoc(ref);
     const payload = buildPhotoSetPayload(uid, photoSet);
-    if (snap.exists()) {
+    let exists = isExisting;
+    if (exists === undefined) {
+      const snap = await getDoc(ref);
+      exists = snap.exists();
+    }
+    if (exists) {
       await updateDoc(ref, {
         date: payload.date,
         photos: payload.photos,
@@ -654,6 +696,7 @@ export async function savePhotoSetInDb(uid: string, photoSet: ProgressPhotoSet):
       });
     }
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -664,6 +707,7 @@ export async function deletePhotoSetInDb(uid: string, id: string): Promise<void>
   try {
     await deleteDoc(doc(db, 'users', uid, 'photoSets', docId));
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -677,6 +721,7 @@ async function deleteAllSubcollectionDocs(uid: string, subcol: string): Promise<
     snap.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -699,6 +744,7 @@ export async function clearAllUserDataInDb(uid: string, unitSystem: UnitSystem):
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }
@@ -716,6 +762,7 @@ export async function restoreSampleUserDataInDb(uid: string, unitSystem: UnitSys
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineError(error)) return;
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 

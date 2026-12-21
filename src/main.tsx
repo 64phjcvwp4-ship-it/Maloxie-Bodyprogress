@@ -6,7 +6,12 @@ import { LanguageProvider } from './i18n/LanguageContext.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({ immediate: true });
+  registerSW({
+    immediate: true,
+    onOfflineReady() {
+      window.dispatchEvent(new CustomEvent('maloxie:offline-ready'));
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(

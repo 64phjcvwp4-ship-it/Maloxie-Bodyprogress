@@ -20,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   Target,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAStatusAndInstall';
@@ -71,8 +72,23 @@ import {
   saveHabitReminders,
   saveTimerState,
 } from './utils/notifications';
-import { clearAllPhotoSetsFromDb, getEmptyTrackerState } from './utils/storage';
+import {
+  clearAllPhotoSetsFromDb,
+  clearCachedTrackerStateForUser,
+  deletePhotoSetFromDb,
+  getEmptyTrackerState,
+  getSamplePhotoSets,
+  getSampleTrackerState,
+  loadCachedTrackerStateForUser,
+  loadPhotoSets,
+  loadTrackerState,
+  saveCachedTrackerStateForUser,
+  savePhotoSetToDb,
+  saveTrackerState,
+} from './utils/storage';
 import { generateId } from './utils/units';
+
+const OFFLINE_MODE_KEY = 'maloxie_offline_mode_v1';
 
 const OverviewView = lazy(() =>
   import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
@@ -111,6 +127,14 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [switchingAccount, setSwitchingAccount] = useState(false);
+  const [offlineMode, setOfflineMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [localReady, setLocalReady] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -187,10 +211,25 @@ export default function App() {
       if (!user) {
         setSyncReady(false);
         setSyncError(null);
-        setState(getEmptyTrackerState('imperial'));
-        setPhotoSets([]);
+        const savedOffline = (() => {
+          try {
+            return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
+          } catch {
+            return false;
+          }
+        })();
+        if (!savedOffline) {
+          setState(getEmptyTrackerState('imperial'));
+          setPhotoSets([]);
+        }
       } else {
         setAuthError(null);
+        setOfflineMode(false);
+        try {
+          localStorage.removeItem(OFFLINE_MODE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
       }
     });
 
@@ -200,57 +239,139 @@ export default function App() {
     };
   }, []);
 
-  // Firestore workspace bootstrap & real-time sync
+  // Notify once when the service worker finishes caching assets for offline use
+  useEffect(() => {
+    const onOfflineReady = () => {
+      setToastMessage(t.offlineReadyToast);
+    };
+    window.addEventListener('maloxie:offline-ready', onOfflineReady);
+    return () => window.removeEventListener('maloxie:offline-ready', onOfflineReady);
+  }, [t.offlineReadyToast]);
+
+  // Offline / Local-only mode hydration from localStorage + IndexedDB
+  useEffect(() => {
+    if (!authReady || authUser || !offlineMode) {
+      setLocalReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    const localState = loadTrackerState();
+    setState(localState);
+
+    void loadPhotoSets(false)
+      .then((sets) => {
+        if (cancelled) return;
+        setPhotoSets(sets);
+        setLocalReady(true);
+        setSyncReady(true);
+        setSyncError(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPhotoSets([]);
+        setLocalReady(true);
+        setSyncReady(true);
+        setSyncError(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUser, offlineMode]);
+
+  // Persist offline/local-only edits to localStorage
+  useEffect(() => {
+    if (!offlineMode || authUser || !localReady) return;
+    saveTrackerState(state);
+  }, [offlineMode, authUser, localReady, state]);
+
+  // Firestore workspace bootstrap & real-time sync (non-blocking for offline usability)
   useEffect(() => {
     if (!authReady || !authUser) return;
 
     let cancelled = false;
     let unsubTracker: (() => void) | null = null;
-    setSyncReady(false);
+    const uid = authUser.uid;
     setSyncError(null);
 
-    ensureUserWorkspaceAndProfile(authUser)
-      .then(() => {
+    const cached = loadCachedTrackerStateForUser(uid);
+    if (cached) {
+      setState(cached);
+      setSyncReady(true);
+    } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncReady(true);
+    } else {
+      setSyncReady(false);
+    }
+
+    const markReady = () => {
+      if (!cancelled) setSyncReady(true);
+    };
+
+    const offlineFallbackTimer = window.setTimeout(markReady, 2200);
+
+    unsubTracker = subscribeUserTracker(uid, {
+      onWorkspace: (patch) => {
         if (cancelled) return;
-        unsubTracker = subscribeUserTracker(authUser.uid, {
-          onWorkspace: (patch) => {
-            setState((prev) => ({
-              ...prev,
-              unitSystem: patch.unitSystem,
-              isSampleData: patch.isSampleData,
-              goals: patch.goals,
-            }));
-          },
-          onWeightLogs: (weightLogs) => {
-            setState((prev) => ({ ...prev, weightLogs }));
-          },
-          onMeasurementLogs: (measurementLogs) => {
-            setState((prev) => ({ ...prev, measurementLogs }));
-          },
-          onClothingSizes: (clothingSizes) => {
-            setState((prev) => ({ ...prev, clothingSizes }));
-          },
-          onWins: (wins) => {
-            setState((prev) => ({ ...prev, wins }));
-          },
-          onPhotoSets: (sets) => {
-            setPhotoSets(sets);
-          },
+        setState((prev) => ({
+          ...prev,
+          unitSystem: patch.unitSystem,
+          isSampleData: patch.isSampleData,
+          goals: patch.goals,
+        }));
+        markReady();
+      },
+      onWeightLogs: (weightLogs) => {
+        if (cancelled) return;
+        setState((prev) => ({ ...prev, weightLogs }));
+      },
+      onMeasurementLogs: (measurementLogs) => {
+        if (cancelled) return;
+        setState((prev) => ({ ...prev, measurementLogs }));
+      },
+      onClothingSizes: (clothingSizes) => {
+        if (cancelled) return;
+        setState((prev) => ({ ...prev, clothingSizes }));
+      },
+      onWins: (wins) => {
+        if (cancelled) return;
+        setState((prev) => ({ ...prev, wins }));
+      },
+      onPhotoSets: (sets) => {
+        if (cancelled) return;
+        setPhotoSets(sets);
+      },
+    });
+
+    const runBootstrap = () => {
+      if (cancelled || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+      ensureUserWorkspaceAndProfile(authUser)
+        .then(() => {
+          markReady();
+        })
+        .catch(() => {
+          // Keep cached/local workspace usable; will retry when back online
+          markReady();
         });
-        setSyncReady(true);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setSyncError(
-          err instanceof Error ? err.message : 'Unable to connect to your cloud workspace.'
-        );
-      });
+    };
+
+    runBootstrap();
+    window.addEventListener('online', runBootstrap);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(offlineFallbackTimer);
+      window.removeEventListener('online', runBootstrap);
       if (unsubTracker) unsubTracker();
     };
   }, [authReady, authUser]);
+
+  // Mirror signed-in tracker state to per-user local cache for instant offline reloads
+  useEffect(() => {
+    if (!authUser || !syncReady) return;
+    saveCachedTrackerStateForUser(authUser.uid, state);
+  }, [authUser, syncReady, state]);
 
   // Global background watcher for workout timer completion & scheduled daily/weekly habits
   useEffect(() => {
@@ -260,7 +381,7 @@ export default function App() {
   }, [toastMessage]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUser && !offlineMode) return;
 
     const checkSchedule = () => {
       const timer = loadTimerState();
@@ -316,7 +437,7 @@ export default function App() {
 
     const intervalId = window.setInterval(checkSchedule, 1000);
     return () => window.clearInterval(intervalId);
-  }, [authUser, t.timerCompletedToast, t.workoutRestTimer]);
+  }, [authUser, offlineMode, t.timerCompletedToast, t.workoutRestTimer]);
 
   const uid = authUser?.uid;
 
@@ -362,17 +483,36 @@ export default function App() {
   };
 
   const handleSavePhotoSet = async (set: ProgressPhotoSet) => {
+    const isExisting = photoSets.some((p) => p.id === set.id);
     setPhotoSets((prev) => {
       const exists = prev.some((p) => p.id === set.id);
       const next = exists ? prev.map((p) => (p.id === set.id ? set : p)) : [...prev, set];
       return next.sort((a, b) => b.date.localeCompare(a.date));
     });
-    if (uid) await savePhotoSetInDb(uid, set);
+    if (uid) {
+      const savePromise = savePhotoSetInDb(uid, set, isExisting);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await savePromise;
+      } else {
+        void savePromise;
+      }
+    } else {
+      await savePhotoSetToDb(set);
+    }
   };
 
   const handleDeletePhotoSet = async (id: string) => {
     setPhotoSets((prev) => prev.filter((p) => p.id !== id));
-    if (uid) await deletePhotoSetInDb(uid, id);
+    if (uid) {
+      const deletePromise = deletePhotoSetInDb(uid, id);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await deletePromise;
+      } else {
+        void deletePromise;
+      }
+    } else {
+      await deletePhotoSetFromDb(id);
+    }
   };
 
   const handleUpdateGoals = (goals: GoalSettings) => {
@@ -431,15 +571,39 @@ export default function App() {
     setState((prev) => getEmptyTrackerState(prev.unitSystem));
     try {
       localStorage.removeItem('maloxie_tracker_state_v1');
+      if (uid) clearCachedTrackerStateForUser(uid);
       await clearAllPhotoSetsFromDb();
     } catch {
       // Ignore local cleanup errors
     }
-    if (uid) await clearAllUserDataInDb(uid, state.unitSystem);
+    if (uid) {
+      const clearPromise = clearAllUserDataInDb(uid, state.unitSystem);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await clearPromise;
+      } else {
+        void clearPromise;
+      }
+    }
   };
 
   const handleRestoreSampleData = async () => {
-    if (uid) await restoreSampleUserDataInDb(uid, state.unitSystem);
+    const sample = { ...getSampleTrackerState(), unitSystem: state.unitSystem };
+    const samplePhotos = getSamplePhotoSets();
+    setState(sample);
+    setPhotoSets(samplePhotos);
+    if (uid) {
+      saveCachedTrackerStateForUser(uid, sample);
+      const restorePromise = restoreSampleUserDataInDb(uid, state.unitSystem);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await restorePromise;
+      } else {
+        void restorePromise;
+      }
+    } else {
+      saveTrackerState(sample);
+      await clearAllPhotoSetsFromDb().catch(() => {});
+      await Promise.all(samplePhotos.map((ps) => savePhotoSetToDb(ps).catch(() => {})));
+    }
   };
 
   const handleWeeklyCheckInSubmit = async (payload: {
@@ -524,9 +688,37 @@ export default function App() {
     }
   };
 
+  const handleContinueOffline = () => {
+    try {
+      localStorage.setItem(OFFLINE_MODE_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setAuthError(null);
+    setSyncError(null);
+    setOfflineMode(true);
+  };
+
+  const handleExitOfflineMode = () => {
+    setMobileMenuOpen(false);
+    setCheckInOpen(false);
+    setOfflineMode(false);
+    try {
+      localStorage.removeItem(OFFLINE_MODE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const handleSignOut = async () => {
     setMobileMenuOpen(false);
     setCheckInOpen(false);
+    setOfflineMode(false);
+    try {
+      localStorage.removeItem(OFFLINE_MODE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     await signOut(auth);
   };
 
@@ -660,7 +852,7 @@ export default function App() {
         </div>
 
         {/* Signed-In User Account, Switch Account & Sign Out */}
-        {authUser && (
+        {authUser ? (
           <div className="px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {authUser.photoURL ? (
@@ -707,7 +899,28 @@ export default function App() {
               </AppButton>
             </div>
           </div>
-        )}
+        ) : offlineMode ? (
+          <div className="px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-300/30 text-amber-200 flex items-center justify-center shrink-0">
+                <WifiOff className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-white truncate">{t.offlineModeTitle}</p>
+                <p className="text-[11px] text-blue-200/65 truncate">{t.offlineModeSavedLocal}</p>
+              </div>
+            </div>
+            <AppButton
+              variant="secondary"
+              size="xs"
+              fullWidth
+              onClick={handleExitOfflineMode}
+            >
+              <RefreshCw className="w-3 h-3 shrink-0" />
+              <span className="truncate">{t.signInToSync}</span>
+            </AppButton>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -780,13 +993,20 @@ export default function App() {
               {t.sessionChecking}
             </div>
           </div>
-        ) : !authUser ? (
+        ) : !authUser && !offlineMode ? (
           <SignInScreen
             initialError={authError}
             reduceEffects={reduceEffects}
             onToggleReduceEffects={() => setReduceEffects((prev) => !prev)}
+            onContinueOffline={handleContinueOffline}
             onSignedIn={(user) => {
               setAuthError(null);
+              setOfflineMode(false);
+              try {
+                localStorage.removeItem(OFFLINE_MODE_KEY);
+              } catch {
+                // Ignore storage errors
+              }
               setAuthUser(user);
               setAuthReady(true);
             }}

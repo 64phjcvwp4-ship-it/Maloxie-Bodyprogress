@@ -19,20 +19,11 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
-
-const firebaseConfig = {
-  apiKey: 'AIzaSyAlKTtHnjoc1GVX944-LXrj7Z9rlinJsgM',
-  authDomain: 'maloxie-progress.firebaseapp.com',
-  projectId: 'maloxie-progress',
-  storageBucket: 'maloxie-progress.firebasestorage.app',
-  messagingSenderId: '181365580822',
-  appId: '1:181365580822:web:7e7df4464f34c1b0528137',
-  measurementId: 'G-ZVMN1PHN8S',
-};
+import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
   void isAnalyticsSupported()
     .then((supported) => {
       if (supported) {
@@ -46,13 +37,17 @@ if (typeof window !== 'undefined') {
 
 function createOfflineDb() {
   try {
-    return initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-    });
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
   } catch {
-    return getFirestore(app);
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
 }
 
@@ -132,12 +127,34 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function isOfflineError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'failed-precondition' ||
+    msg.includes('client is offline') ||
+    msg.includes('network') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('unavailable')
+  );
+}
+
 async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.warn('Firestore operating in offline mode.');
     }
   }
 }

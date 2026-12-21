@@ -5,11 +5,11 @@ import {
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
-import { ArrowRight, ExternalLink, Globe, LifeBuoy, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ExternalLink, Globe, LifeBuoy, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import { auth, googleAccountSwitchProvider, googleProvider } from '../firebase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from '../i18n/translations';
-import { PWAInstallButton } from './PWAStatusAndInstall';
+import { PWAInstallButton, useOnlineStatus } from './PWAStatusAndInstall';
 import { SupportModal } from './SupportModal';
 import { AnimatedContent } from './ui/animated-content';
 import { AppButton } from './ui/app-button';
@@ -17,6 +17,7 @@ import { MaloxieLogoMark } from './ui/maloxie-logo';
 
 interface SignInScreenProps {
   onSignedIn?: (user: User) => void;
+  onContinueOffline?: () => void;
   initialError?: string | null;
   reduceEffects?: boolean;
   onToggleReduceEffects?: () => void;
@@ -24,11 +25,13 @@ interface SignInScreenProps {
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
   onSignedIn,
+  onContinueOffline,
   initialError = null,
   reduceEffects = false,
   onToggleReduceEffects,
 }) => {
   const { language, setLanguage, t } = useLanguage();
+  const isOnline = useOnlineStatus();
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
   const [showFallbackHelp, setShowFallbackHelp] = useState(false);
@@ -201,6 +204,24 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
               <span className="leading-relaxed">{t.privacyNote}</span>
             </div>
+
+            {onContinueOffline && (
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <AppButton
+                  variant={!isOnline ? 'primary' : 'secondary'}
+                  size="sm"
+                  fullWidth
+                  onClick={onContinueOffline}
+                  disabled={signingIn}
+                >
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.continueOffline}</span>
+                </AppButton>
+                <p className="text-[11px] text-blue-200/65 text-center leading-snug">
+                  {t.offlineHint}
+                </p>
+              </div>
+            )}
 
             {/* Language Selector */}
             <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
