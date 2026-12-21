@@ -63,6 +63,10 @@ export interface TranslationStrings {
   signInToSync: string;
   offlineReadyToast: string;
   offlineHint: string;
+  useDemo: string;
+  exitDemo: string;
+  demoModeTitle: string;
+  demoModeSubtitle: string;
 
   // Support Modal
   supportTitle: string;
@@ -225,6 +229,10 @@ const en: TranslationStrings = {
   signInToSync: 'Sign in to sync',
   offlineReadyToast: 'Ready for offline use',
   offlineHint: 'Use Maloxie without internet — logs, goals, and photos stay on this device.',
+  useDemo: 'Use Demo',
+  exitDemo: 'Exit Demo',
+  demoModeTitle: 'Demo Mode',
+  demoModeSubtitle: 'Sample data · Saved on device',
 
   supportTitle: 'Contact Maloxie Support',
   supportSubtitle: 'Need help or spotted a bug? Send details directly to our support inbox.',
@@ -384,6 +392,10 @@ const fr: TranslationStrings = {
   signInToSync: 'Se connecter',
   offlineReadyToast: 'Prêt pour une utilisation hors ligne',
   offlineHint: 'Utilisez Maloxie sans internet — vos données restent enregistrées sur cet appareil.',
+  useDemo: 'Essayer la démo',
+  exitDemo: 'Quitter la démo',
+  demoModeTitle: 'Mode démo',
+  demoModeSubtitle: 'Données exemple · Sur l’appareil',
 
   supportTitle: 'Contacter le support Maloxie',
   supportSubtitle: 'Un souci ou une question ? Écrivez directement à notre équipe.',
@@ -543,6 +555,10 @@ const es: TranslationStrings = {
   signInToSync: 'Iniciar sesión',
   offlineReadyToast: 'Listo para usar sin conexión',
   offlineHint: 'Usa Maloxie sin internet: tus datos se guardan en este dispositivo.',
+  useDemo: 'Usar demo',
+  exitDemo: 'Salir de demo',
+  demoModeTitle: 'Modo demo',
+  demoModeSubtitle: 'Datos de ejemplo · En el dispositivo',
 
   supportTitle: 'Contactar soporte de Maloxie',
   supportSubtitle: '¿Tienes problemas o comentarios? Escríbenos directamente.',
@@ -702,6 +718,10 @@ const it: TranslationStrings = {
   signInToSync: 'Accedi',
   offlineReadyToast: 'Pronto per l’uso offline',
   offlineHint: 'Usa Maloxie senza internet: i dati restano salvati su questo dispositivo.',
+  useDemo: 'Usa demo',
+  exitDemo: 'Esci dalla demo',
+  demoModeTitle: 'Modalità demo',
+  demoModeSubtitle: 'Dati di esempio · Sul dispositivo',
 
   supportTitle: 'Contatta il supporto Maloxie',
   supportSubtitle: 'Hai riscontrato un problema? Invia i dettagli al nostro team.',
@@ -861,6 +881,10 @@ const pt: TranslationStrings = {
   signInToSync: 'Iniciar sessão',
   offlineReadyToast: 'Pronto para uso offline',
   offlineHint: 'Use a Maloxie sem internet — os seus dados ficam guardados neste dispositivo.',
+  useDemo: 'Usar demo',
+  exitDemo: 'Sair da demo',
+  demoModeTitle: 'Modo demo',
+  demoModeSubtitle: 'Dados de exemplo · No dispositivo',
 
   supportTitle: 'Contactar suporte Maloxie',
   supportSubtitle: 'Encontrou algum problema? Envie os detalhes para a nossa equipa.',
@@ -1020,6 +1044,10 @@ const ja: TranslationStrings = {
   signInToSync: 'サインイン',
   offlineReadyToast: 'オフライン利用の準備完了',
   offlineHint: 'ネット接続なしで利用できます。データは端末内に保存されます。',
+  useDemo: 'デモを試す',
+  exitDemo: 'デモを終了',
+  demoModeTitle: 'デモモード',
+  demoModeSubtitle: 'サンプルデータ・端末内に保存',
 
   supportTitle: 'Maloxie サポートに連絡',
   supportSubtitle: '不具合やご要望がございましたら、サポート宛にご連絡ください。',

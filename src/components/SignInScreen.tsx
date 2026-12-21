@@ -5,11 +5,10 @@ import {
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
-import { ArrowRight, ExternalLink, Globe, LifeBuoy, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
+import { ArrowRight, LifeBuoy, Play, RefreshCw } from 'lucide-react';
 import { auth, googleAccountSwitchProvider, googleProvider } from '../firebase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from '../i18n/translations';
-import { PWAInstallButton, useOnlineStatus } from './PWAStatusAndInstall';
 import { SupportModal } from './SupportModal';
 import { AnimatedContent } from './ui/animated-content';
 import { AppButton } from './ui/app-button';
@@ -17,21 +16,16 @@ import { MaloxieLogoMark } from './ui/maloxie-logo';
 
 interface SignInScreenProps {
   onSignedIn?: (user: User) => void;
-  onContinueOffline?: () => void;
+  onUseDemo?: () => void;
   initialError?: string | null;
-  reduceEffects?: boolean;
-  onToggleReduceEffects?: () => void;
 }
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
   onSignedIn,
-  onContinueOffline,
+  onUseDemo,
   initialError = null,
-  reduceEffects = false,
-  onToggleReduceEffects,
 }) => {
   const { language, setLanguage, t } = useLanguage();
-  const isOnline = useOnlineStatus();
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
   const [showFallbackHelp, setShowFallbackHelp] = useState(false);
@@ -113,8 +107,8 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
   return (
     <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
       <AnimatedContent distance={32} duration={0.65} delay={0.05} className="w-full max-w-md">
-        <div className="glass-board-hero rounded-2xl p-6 sm:p-8 space-y-6">
-          {/* Static Transparent Brand Header */}
+        <div className="glass-board-hero rounded-2xl p-6 sm:p-8 space-y-5">
+          {/* Brand Logo & Name */}
           <div className="flex items-center gap-4 select-none">
             <MaloxieLogoMark className="h-14 w-auto max-w-[78px]" />
             <div>
@@ -125,16 +119,13 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             </div>
           </div>
 
-          {/* Core Sign-In Prompt */}
-          <div className="space-y-2 border-t border-white/12 pt-5">
-            <h2 className="font-display font-semibold text-xl text-white">
+          {/* What the App Does */}
+          <div className="space-y-1.5 border-t border-white/12 pt-4">
+            <h2 className="font-display font-semibold text-lg text-white">
               {t.signInTitle}
             </h2>
             <p className="text-sm text-blue-100/80 leading-relaxed">
               {t.signInDescription}
-            </p>
-            <p className="text-xs text-sky-300/85 leading-relaxed">
-              {t.persistentSessionNote}
             </p>
           </div>
 
@@ -144,7 +135,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             </div>
           )}
 
-          {/* Primary Google Sign-In Actions */}
+          {/* Sign-In & Demo Buttons */}
           <div className="space-y-2.5">
             <AppButton
               variant="primary"
@@ -174,111 +165,66 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               <span>{t.switchAccount}</span>
             </AppButton>
 
-            {(showFallbackHelp || isInIframe) && (
-              <div className="pt-1 flex flex-col gap-2">
-                {!isInIframe ? (
-                  <AppButton
-                    variant="secondary"
-                    size="sm"
-                    fullWidth
-                    onClick={() => void handleRedirectSignIn()}
-                    disabled={signingIn}
-                  >
-                    <span>{t.redirectSignIn}</span>
-                  </AppButton>
-                ) : (
-                  <a
-                    href={typeof window !== 'undefined' ? window.location.href : '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-medium text-sky-200 hover:text-white transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t.openInNewTab}</span>
-                  </a>
-                )}
-              </div>
-            )}
-
-            <div className="flex items-start gap-2.5 text-xs text-blue-200/70 pt-1">
-              <ShieldCheck className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
-              <span className="leading-relaxed">{t.privacyNote}</span>
-            </div>
-
-            {onContinueOffline && (
-              <div className="pt-3 border-t border-white/10 space-y-2">
+            {showFallbackHelp && !isInIframe && (
+              <div className="pt-0.5 flex flex-col gap-2">
                 <AppButton
-                  variant={!isOnline ? 'primary' : 'secondary'}
+                  variant="secondary"
                   size="sm"
                   fullWidth
-                  onClick={onContinueOffline}
+                  onClick={() => void handleRedirectSignIn()}
                   disabled={signingIn}
                 >
-                  <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t.continueOffline}</span>
+                  <span>{t.redirectSignIn}</span>
                 </AppButton>
-                <p className="text-[11px] text-blue-200/65 text-center leading-snug">
-                  {t.offlineHint}
-                </p>
               </div>
             )}
 
-            {/* Language Selector */}
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-              <label
-                htmlFor="signin-language-select"
-                className="flex items-center gap-1.5 text-xs text-blue-200/75"
-              >
-                <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                <span>{t.languageLabel}</span>
-              </label>
-              <select
-                id="signin-language-select"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as AppLanguage)}
-                className="px-2.5 py-1.5 text-xs bg-white/8 border border-white/15 text-white rounded-xl focus:outline-none focus:border-sky-400"
-              >
-                {LANGUAGE_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code} className="bg-[#091534] text-white">
-                    {opt.nativeLabel}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {onToggleReduceEffects && (
-              <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">
-                <span className="text-xs text-blue-200/70">{t.visualEffects}</span>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-white/8 border border-white/10 rounded-xl">
-                  <AppButton
-                    variant={!reduceEffects ? 'segment-active' : 'segment'}
-                    size="xs"
-                    onClick={() => reduceEffects && onToggleReduceEffects()}
-                  >
-                    {t.effectsFull}
-                  </AppButton>
-                  <AppButton
-                    variant={reduceEffects ? 'segment-active' : 'segment'}
-                    size="xs"
-                    onClick={() => !reduceEffects && onToggleReduceEffects()}
-                  >
-                    {t.effectsReduced}
-                  </AppButton>
-                </div>
-              </div>
-            )}
-
-            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <PWAInstallButton />
+            {onUseDemo && (
               <AppButton
-                variant="ghost"
-                size="xs"
-                onClick={() => setSupportOpen(true)}
+                variant="secondary"
+                size="md"
+                fullWidth
+                onClick={onUseDemo}
+                disabled={signingIn}
               >
-                <LifeBuoy className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.contactSupport}</span>
+                <Play className="w-4 h-4 shrink-0" />
+                <span>{t.useDemo}</span>
               </AppButton>
+            )}
+          </div>
+
+          {/* Language Buttons */}
+          <div className="pt-4 border-t border-white/10">
+            <div
+              role="group"
+              aria-label={t.languageLabel}
+              className="grid grid-cols-3 gap-1.5"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <AppButton
+                  key={opt.code}
+                  variant={language === opt.code ? 'segment-active' : 'segment'}
+                  size="xs"
+                  fullWidth
+                  onClick={() => setLanguage(opt.code as AppLanguage)}
+                >
+                  {opt.nativeLabel}
+                </AppButton>
+              ))}
             </div>
+          </div>
+
+          {/* Report Issue Button */}
+          <div className="pt-3 border-t border-white/10">
+            <AppButton
+              variant="ghost"
+              size="xs"
+              fullWidth
+              onClick={() => setSupportOpen(true)}
+            >
+              <LifeBuoy className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.contactSupport}</span>
+            </AppButton>
           </div>
         </div>
       </AnimatedContent>

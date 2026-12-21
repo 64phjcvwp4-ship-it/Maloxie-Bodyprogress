@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   Orbit,
+  Play,
   Plus,
   RefreshCw,
   Target,
@@ -89,6 +90,8 @@ import {
 import { generateId } from './utils/units';
 
 const OFFLINE_MODE_KEY = 'maloxie_offline_mode_v1';
+const DEMO_MODE_KEY = 'maloxie_demo_mode_v1';
+const DEMO_STATE_KEY = 'maloxie_demo_state_v1';
 
 const OverviewView = lazy(() =>
   import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
@@ -130,6 +133,13 @@ export default function App() {
   const [offlineMode, setOfflineMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [demoMode, setDemoMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DEMO_MODE_KEY) === 'true';
     } catch {
       return false;
     }
@@ -211,22 +221,27 @@ export default function App() {
       if (!user) {
         setSyncReady(false);
         setSyncError(null);
-        const savedOffline = (() => {
+        const savedLocal = (() => {
           try {
-            return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
+            return (
+              localStorage.getItem(OFFLINE_MODE_KEY) === 'true' ||
+              localStorage.getItem(DEMO_MODE_KEY) === 'true'
+            );
           } catch {
             return false;
           }
         })();
-        if (!savedOffline) {
+        if (!savedLocal) {
           setState(getEmptyTrackerState('imperial'));
           setPhotoSets([]);
         }
       } else {
         setAuthError(null);
         setOfflineMode(false);
+        setDemoMode(false);
         try {
           localStorage.removeItem(OFFLINE_MODE_KEY);
+          localStorage.removeItem(DEMO_MODE_KEY);
         } catch {
           // Ignore storage errors
         }
@@ -248,10 +263,34 @@ export default function App() {
     return () => window.removeEventListener('maloxie:offline-ready', onOfflineReady);
   }, [t.offlineReadyToast]);
 
-  // Offline / Local-only mode hydration from localStorage + IndexedDB
+  // Demo or Offline local-only hydration
   useEffect(() => {
-    if (!authReady || authUser || !offlineMode) {
+    if (!authReady || authUser || (!offlineMode && !demoMode)) {
       setLocalReady(false);
+      return;
+    }
+
+    if (demoMode) {
+      let nextState = getSampleTrackerState();
+      try {
+        const raw = localStorage.getItem(DEMO_STATE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<TrackerState>;
+          const fallback = getSampleTrackerState();
+          nextState = {
+            ...fallback,
+            ...parsed,
+            goals: { ...fallback.goals, ...(parsed.goals || {}) },
+          };
+        }
+      } catch {
+        nextState = getSampleTrackerState();
+      }
+      setState(nextState);
+      setPhotoSets(getSamplePhotoSets());
+      setLocalReady(true);
+      setSyncReady(true);
+      setSyncError(null);
       return;
     }
 
@@ -278,13 +317,21 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, authUser, offlineMode]);
+  }, [authReady, authUser, offlineMode, demoMode]);
 
-  // Persist offline/local-only edits to localStorage
+  // Persist demo or offline/local-only edits locally
   useEffect(() => {
-    if (!offlineMode || authUser || !localReady) return;
-    saveTrackerState(state);
-  }, [offlineMode, authUser, localReady, state]);
+    if (authUser || !localReady) return;
+    if (demoMode) {
+      try {
+        localStorage.setItem(DEMO_STATE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore storage quota errors
+      }
+    } else if (offlineMode) {
+      saveTrackerState(state);
+    }
+  }, [offlineMode, demoMode, authUser, localReady, state]);
 
   // Firestore workspace bootstrap & real-time sync (non-blocking for offline usability)
   useEffect(() => {
@@ -381,7 +428,7 @@ export default function App() {
   }, [toastMessage]);
 
   useEffect(() => {
-    if (!authUser && !offlineMode) return;
+    if (!authUser && !offlineMode && !demoMode) return;
 
     const checkSchedule = () => {
       const timer = loadTimerState();
@@ -437,7 +484,7 @@ export default function App() {
 
     const intervalId = window.setInterval(checkSchedule, 1000);
     return () => window.clearInterval(intervalId);
-  }, [authUser, offlineMode, t.timerCompletedToast, t.workoutRestTimer]);
+  }, [authUser, offlineMode, demoMode, t.timerCompletedToast, t.workoutRestTimer]);
 
   const uid = authUser?.uid;
 
@@ -496,7 +543,7 @@ export default function App() {
       } else {
         void savePromise;
       }
-    } else {
+    } else if (!demoMode) {
       await savePhotoSetToDb(set);
     }
   };
@@ -510,7 +557,7 @@ export default function App() {
       } else {
         void deletePromise;
       }
-    } else {
+    } else if (!demoMode) {
       await deletePhotoSetFromDb(id);
     }
   };
@@ -570,9 +617,13 @@ export default function App() {
     setPhotoSets([]);
     setState((prev) => getEmptyTrackerState(prev.unitSystem));
     try {
-      localStorage.removeItem('maloxie_tracker_state_v1');
-      if (uid) clearCachedTrackerStateForUser(uid);
-      await clearAllPhotoSetsFromDb();
+      if (demoMode) {
+        localStorage.removeItem(DEMO_STATE_KEY);
+      } else {
+        localStorage.removeItem('maloxie_tracker_state_v1');
+        if (uid) clearCachedTrackerStateForUser(uid);
+        await clearAllPhotoSetsFromDb();
+      }
     } catch {
       // Ignore local cleanup errors
     }
@@ -598,6 +649,12 @@ export default function App() {
         await restorePromise;
       } else {
         void restorePromise;
+      }
+    } else if (demoMode) {
+      try {
+        localStorage.setItem(DEMO_STATE_KEY, JSON.stringify(sample));
+      } catch {
+        // Ignore storage errors
       }
     } else {
       saveTrackerState(sample);
@@ -688,23 +745,27 @@ export default function App() {
     }
   };
 
-  const handleContinueOffline = () => {
+  const handleUseDemo = () => {
     try {
-      localStorage.setItem(OFFLINE_MODE_KEY, 'true');
+      localStorage.setItem(DEMO_MODE_KEY, 'true');
+      localStorage.removeItem(OFFLINE_MODE_KEY);
     } catch {
       // Ignore storage errors
     }
     setAuthError(null);
     setSyncError(null);
-    setOfflineMode(true);
+    setOfflineMode(false);
+    setDemoMode(true);
   };
 
   const handleExitOfflineMode = () => {
     setMobileMenuOpen(false);
     setCheckInOpen(false);
     setOfflineMode(false);
+    setDemoMode(false);
     try {
       localStorage.removeItem(OFFLINE_MODE_KEY);
+      localStorage.removeItem(DEMO_MODE_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -714,8 +775,10 @@ export default function App() {
     setMobileMenuOpen(false);
     setCheckInOpen(false);
     setOfflineMode(false);
+    setDemoMode(false);
     try {
       localStorage.removeItem(OFFLINE_MODE_KEY);
+      localStorage.removeItem(DEMO_MODE_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -899,15 +962,23 @@ export default function App() {
               </AppButton>
             </div>
           </div>
-        ) : offlineMode ? (
+        ) : demoMode || offlineMode ? (
           <div className="px-4 py-3 border-t border-white/10 space-y-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-300/30 text-amber-200 flex items-center justify-center shrink-0">
-                <WifiOff className="w-4 h-4" />
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                demoMode
+                  ? 'bg-sky-400/15 border-sky-300/30 text-sky-200'
+                  : 'bg-amber-400/15 border-amber-300/30 text-amber-200'
+              }`}>
+                {demoMode ? <Play className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-white truncate">{t.offlineModeTitle}</p>
-                <p className="text-[11px] text-blue-200/65 truncate">{t.offlineModeSavedLocal}</p>
+                <p className="text-xs font-medium text-white truncate">
+                  {demoMode ? t.demoModeTitle : t.offlineModeTitle}
+                </p>
+                <p className="text-[11px] text-blue-200/65 truncate">
+                  {demoMode ? t.demoModeSubtitle : t.offlineModeSavedLocal}
+                </p>
               </div>
             </div>
             <AppButton
@@ -916,8 +987,12 @@ export default function App() {
               fullWidth
               onClick={handleExitOfflineMode}
             >
-              <RefreshCw className="w-3 h-3 shrink-0" />
-              <span className="truncate">{t.signInToSync}</span>
+              {demoMode ? (
+                <LogOut className="w-3 h-3 shrink-0" />
+              ) : (
+                <RefreshCw className="w-3 h-3 shrink-0" />
+              )}
+              <span className="truncate">{demoMode ? t.exitDemo : t.signInToSync}</span>
             </AppButton>
           </div>
         ) : null}
@@ -966,9 +1041,9 @@ export default function App() {
           />
         )}
 
-        <OfflineIndicator />
+        {(authUser || offlineMode || demoMode) && <OfflineIndicator />}
 
-        {toastMessage && (
+        {toastMessage && (authUser || offlineMode || demoMode) && (
           <div
             role="status"
             aria-live="polite"
@@ -993,17 +1068,17 @@ export default function App() {
               {t.sessionChecking}
             </div>
           </div>
-        ) : !authUser && !offlineMode ? (
+        ) : !authUser && !offlineMode && !demoMode ? (
           <SignInScreen
             initialError={authError}
-            reduceEffects={reduceEffects}
-            onToggleReduceEffects={() => setReduceEffects((prev) => !prev)}
-            onContinueOffline={handleContinueOffline}
+            onUseDemo={handleUseDemo}
             onSignedIn={(user) => {
               setAuthError(null);
               setOfflineMode(false);
+              setDemoMode(false);
               try {
                 localStorage.removeItem(OFFLINE_MODE_KEY);
+                localStorage.removeItem(DEMO_MODE_KEY);
               } catch {
                 // Ignore storage errors
               }
@@ -1089,6 +1164,18 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {demoMode && !authUser && (
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleExitOfflineMode}
+                      aria-label={t.exitDemo}
+                      className="shrink-0"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>{t.exitDemo}</span>
+                    </AppButton>
+                  )}
                   <AppButton
                     variant="ghost"
                     size="sm"
@@ -1251,8 +1338,8 @@ export default function App() {
           </>
         )}
 
-        {/* Metallic Paint Logo Intro */}
-        {showIntro && (
+        {/* Metallic Paint Logo Intro (shown after sign-in or entering demo/offline) */}
+        {showIntro && (authUser || offlineMode || demoMode) && (
           <Suspense fallback={null}>
             <IntroOverlay
               isOpen={showIntro}
