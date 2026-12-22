@@ -19,7 +19,15 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+const firebaseConfig = {
+  apiKey: 'AIzaSyAlKTtHnjoc1GVX944-LXrj7Z9rlinJsgM',
+  authDomain: 'maloxie-progress.firebaseapp.com',
+  projectId: 'maloxie-progress',
+  storageBucket: 'maloxie-progress.firebasestorage.app',
+  messagingSenderId: '181365580822',
+  appId: '1:181365580822:web:7e7df4464f34c1b0528137',
+  measurementId: 'G-ZVMN1PHN8S',
+};
 
 const app = initializeApp(firebaseConfig);
 
@@ -37,17 +45,13 @@ if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
 
 function createOfflineDb() {
   try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(app);
   }
 }
 
