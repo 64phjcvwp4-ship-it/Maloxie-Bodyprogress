@@ -12,6 +12,7 @@ import {
   Camera,
   ClipboardList,
   Globe,
+  KeyRound,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -24,6 +25,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { LicenseGate } from './components/LicenseGate';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAStatusAndInstall';
 import { SignInScreen } from './components/SignInScreen';
 import { SoapBubbleMaterial } from './components/soap-bubble';
@@ -87,6 +89,7 @@ import {
   savePhotoSetToDb,
   saveTrackerState,
 } from './utils/storage';
+import { StoredLicense } from './utils/license';
 import { generateId } from './utils/units';
 
 const OFFLINE_MODE_KEY = 'maloxie_offline_mode_v1';
@@ -123,7 +126,19 @@ const SupportModal = lazy(() =>
 
 type NavTab = 'overview' | 'logs' | 'photos' | 'goals' | 'reminders' | 'assistant';
 
-export default function App() {
+interface MaloxieWorkspaceProps {
+  license: StoredLicense;
+  onManageLicense: () => void;
+  reduceEffects: boolean;
+  setReduceEffects: (next: boolean) => void;
+}
+
+function MaloxieWorkspace({
+  license,
+  onManageLicense,
+  reduceEffects,
+  setReduceEffects,
+}: MaloxieWorkspaceProps) {
   const { language, setLanguage, t } = useLanguage();
 
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -155,16 +170,6 @@ export default function App() {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [reduceEffects, setReduceEffects] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('maloxie_reduce_effects_v1');
-      if (saved === 'true') return true;
-      if (saved === 'false') return false;
-      return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    } catch {
-      return false;
-    }
-  });
   const [showIntro, setShowIntro] = useState(() => !reduceEffects);
   const [introRevealKey, setIntroRevealKey] = useState(0);
 
@@ -179,17 +184,6 @@ export default function App() {
     ],
     [t]
   );
-
-  useLayoutEffect(() => {
-    try {
-      localStorage.setItem('maloxie_reduce_effects_v1', String(reduceEffects));
-    } catch {
-      // Ignore storage write errors
-    }
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.reducedEffects = reduceEffects ? 'true' : 'false';
-    }
-  }, [reduceEffects]);
 
   // Firebase Auth listener + redirect result recovery
   useEffect(() => {
@@ -899,6 +893,24 @@ export default function App() {
 
           <div className="flex flex-col gap-1.5 pt-0.5">
             <PWAInstallButton fullWidth />
+            <div className="rounded-xl bg-white/5 border border-white/10 px-2.5 py-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-blue-200/65">Plan</span>
+                <span className="font-medium text-sky-200 truncate">{license.planName}</span>
+              </div>
+              <AppButton
+                variant="ghost"
+                size="xs"
+                fullWidth
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onManageLicense();
+                }}
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>Manage / Switch License</span>
+              </AppButton>
+            </div>
             <AppButton
               variant="ghost"
               size="xs"
@@ -1001,47 +1013,8 @@ export default function App() {
   );
 
   return (
-    <SoapBubbleMaterial
-      environment="studio"
-      wobble={reduceEffects ? 0 : 0.24}
-      speed={reduceEffects ? 0 : 0.55}
-      paused={reduceEffects}
-    >
-      <div
-        data-theme="dark"
-        className="min-h-screen text-white flex relative p-3 sm:p-4 lg:p-5 gap-5"
-      >
-        {/* Full-Website Live Liquid Metal Midnight Blue Background (or static gradient when reduced) */}
-        {!reduceEffects ? (
-          <LiquidMetal
-            variant="midnight"
-            speed={0.75}
-            trackWindowPointer
-            className="fixed inset-0 w-screen h-screen z-0 pointer-events-none"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 w-screen h-screen z-0 pointer-events-none bg-[radial-gradient(ellipse_at_top_left,rgba(56,189,248,0.16),transparent_48%),radial-gradient(ellipse_at_bottom_right,rgba(129,140,248,0.18),transparent_52%),linear-gradient(160deg,#050b18_0%,#091635_55%,#060d22_100%)]"
-          />
-        )}
-
-        {/* Interactive Crosshair Cursor with Target Lock & Live Coordinates */}
-        {!reduceEffects && (
-          <Crosshair
-            color="#7dd3fc"
-            opacity={0.48}
-            fade={0.55}
-            gap={10}
-            thickness={1}
-            smoothing={0.28}
-            showCoordinates={true}
-            targetEffect="lock"
-            clickPulse={true}
-          />
-        )}
-
-        {(authUser || offlineMode || demoMode) && <OfflineIndicator />}
+    <>
+      {(authUser || offlineMode || demoMode) && <OfflineIndicator />}
 
         {toastMessage && (authUser || offlineMode || demoMode) && (
           <div
@@ -1072,6 +1045,7 @@ export default function App() {
           <SignInScreen
             initialError={authError}
             onUseDemo={handleUseDemo}
+            onManageLicense={onManageLicense}
             onSignedIn={(user) => {
               setAuthError(null);
               setOfflineMode(false);
@@ -1351,6 +1325,87 @@ export default function App() {
             />
           </Suspense>
         )}
+    </>
+  );
+}
+
+export default function App() {
+  const [reduceEffects, setReduceEffects] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('maloxie_reduce_effects_v1');
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+      return (
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useLayoutEffect(() => {
+    try {
+      localStorage.setItem('maloxie_reduce_effects_v1', String(reduceEffects));
+    } catch {
+      // Ignore storage write errors
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.reducedEffects = reduceEffects ? 'true' : 'false';
+    }
+  }, [reduceEffects]);
+
+  return (
+    <SoapBubbleMaterial
+      environment="studio"
+      wobble={reduceEffects ? 0 : 0.24}
+      speed={reduceEffects ? 0 : 0.55}
+      paused={reduceEffects}
+    >
+      <div
+        data-theme="dark"
+        className="min-h-screen text-white flex relative p-3 sm:p-4 lg:p-5 gap-5"
+      >
+        {/* Full-Website Live Liquid Metal Midnight Blue Background (or static gradient when reduced) */}
+        {!reduceEffects ? (
+          <LiquidMetal
+            variant="midnight"
+            speed={0.75}
+            trackWindowPointer
+            className="fixed inset-0 w-screen h-screen z-0 pointer-events-none"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 w-screen h-screen z-0 pointer-events-none bg-[radial-gradient(ellipse_at_top_left,rgba(56,189,248,0.16),transparent_48%),radial-gradient(ellipse_at_bottom_right,rgba(129,140,248,0.18),transparent_52%),linear-gradient(160deg,#050b18_0%,#091635_55%,#060d22_100%)]"
+          />
+        )}
+
+        {/* Interactive Crosshair Cursor with Target Lock & Live Coordinates */}
+        {!reduceEffects && (
+          <Crosshair
+            color="#7dd3fc"
+            opacity={0.48}
+            fade={0.55}
+            gap={10}
+            thickness={1}
+            smoothing={0.28}
+            showCoordinates={true}
+            targetEffect="lock"
+            clickPulse={true}
+          />
+        )}
+
+        <LicenseGate>
+          {({ license, manageLicense }) => (
+            <MaloxieWorkspace
+              license={license}
+              onManageLicense={manageLicense}
+              reduceEffects={reduceEffects}
+              setReduceEffects={setReduceEffects}
+            />
+          )}
+        </LicenseGate>
       </div>
     </SoapBubbleMaterial>
   );

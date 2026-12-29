@@ -5,7 +5,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
-import { ArrowRight, LifeBuoy, Play, RefreshCw } from 'lucide-react';
+import { ArrowRight, KeyRound, LifeBuoy, Play, RefreshCw } from 'lucide-react';
 import { auth, googleAccountSwitchProvider, googleProvider } from '../firebase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from '../i18n/translations';
@@ -17,12 +17,14 @@ import { MaloxieLogoMark } from './ui/maloxie-logo';
 interface SignInScreenProps {
   onSignedIn?: (user: User) => void;
   onUseDemo?: () => void;
+  onManageLicense?: () => void;
   initialError?: string | null;
 }
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
   onSignedIn,
   onUseDemo,
+  onManageLicense,
   initialError = null,
 }) => {
   const { language, setLanguage, t } = useLanguage();
@@ -214,8 +216,19 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             </div>
           </div>
 
-          {/* Report Issue Button */}
-          <div className="pt-3 border-t border-white/10">
+          {/* Report Issue & Manage License Buttons */}
+          <div className="pt-3 border-t border-white/10 space-y-1.5">
+            {onManageLicense && (
+              <AppButton
+                variant="ghost"
+                size="xs"
+                fullWidth
+                onClick={onManageLicense}
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>Manage / Switch License</span>
+              </AppButton>
+            )}
             <AppButton
               variant="ghost"
               size="xs"
