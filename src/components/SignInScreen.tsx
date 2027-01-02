@@ -226,7 +226,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
                 onClick={onManageLicense}
               >
                 <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>Manage / Switch License</span>
+                <span>Manage Subscription / Switch License Key</span>
               </AppButton>
             )}
             <AppButton

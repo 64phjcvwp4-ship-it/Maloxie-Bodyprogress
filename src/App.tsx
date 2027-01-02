@@ -11,6 +11,7 @@ import {
   Bell,
   Camera,
   ClipboardList,
+  Compass,
   Globe,
   KeyRound,
   LayoutDashboard,
@@ -90,11 +91,33 @@ import {
   saveTrackerState,
 } from './utils/storage';
 import { StoredLicense } from './utils/license';
-import { generateId } from './utils/units';
+import { generateId, todayIsoDate } from './utils/units';
+import type { OnboardingPayload } from './components/CustomerOnboardingModal';
 
 const OFFLINE_MODE_KEY = 'maloxie_offline_mode_v1';
 const DEMO_MODE_KEY = 'maloxie_demo_mode_v1';
 const DEMO_STATE_KEY = 'maloxie_demo_state_v1';
+const ONBOARDING_DONE_PREFIX = 'maloxie_onboarding_done_v1_';
+
+function getOnboardingDoneKey(uid?: string): string {
+  return `${ONBOARDING_DONE_PREFIX}${uid || 'offline'}`;
+}
+
+function isOnboardingDone(uid?: string): boolean {
+  try {
+    return localStorage.getItem(getOnboardingDoneKey(uid)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function markOnboardingDone(uid?: string): void {
+  try {
+    localStorage.setItem(getOnboardingDoneKey(uid), 'true');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const OverviewView = lazy(() =>
   import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
@@ -123,19 +146,35 @@ const IntroOverlay = lazy(() =>
 const SupportModal = lazy(() =>
   import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
 );
+const CustomerOnboardingModal = lazy(() =>
+  import('./components/CustomerOnboardingModal').then((m) => ({
+    default: m.CustomerOnboardingModal,
+  }))
+);
+const SubscriptionModal = lazy(() =>
+  import('./components/SubscriptionModal').then((m) => ({
+    default: m.SubscriptionModal,
+  }))
+);
 
 type NavTab = 'overview' | 'logs' | 'photos' | 'goals' | 'reminders' | 'assistant';
 
 interface MaloxieWorkspaceProps {
-  license: StoredLicense;
-  onManageLicense: () => void;
+  license: StoredLicense | null;
+  isDemo: boolean;
+  onSwitchLicenseKey: () => void;
+  onEnterDemo: () => void;
+  onExitDemoToPaywall: () => void;
   reduceEffects: boolean;
   setReduceEffects: (next: boolean) => void;
 }
 
 function MaloxieWorkspace({
   license,
-  onManageLicense,
+  isDemo,
+  onSwitchLicenseKey,
+  onEnterDemo,
+  onExitDemoToPaywall,
   reduceEffects,
   setReduceEffects,
 }: MaloxieWorkspaceProps) {
@@ -146,19 +185,14 @@ function MaloxieWorkspace({
   const [authError, setAuthError] = useState<string | null>(null);
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [offlineMode, setOfflineMode] = useState<boolean>(() => {
+    if (isDemo) return false;
     try {
       return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
     } catch {
       return false;
     }
   });
-  const [demoMode, setDemoMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(DEMO_MODE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const demoMode = isDemo;
   const [localReady, setLocalReady] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -169,6 +203,8 @@ function MaloxieWorkspace({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState(() => !reduceEffects);
   const [introRevealKey, setIntroRevealKey] = useState(0);
@@ -185,8 +221,15 @@ function MaloxieWorkspace({
     [t]
   );
 
-  // Firebase Auth listener + redirect result recovery
+  // Firebase Auth listener + redirect result recovery (disabled in free Demo Mode so real saved data stays gated)
   useEffect(() => {
+    if (isDemo || !license) {
+      setAuthUser(null);
+      setAuthReady(true);
+      setAuthError(null);
+      return;
+    }
+
     let active = true;
 
     getRedirectResult(auth, browserPopupRedirectResolver)
@@ -217,10 +260,7 @@ function MaloxieWorkspace({
         setSyncError(null);
         const savedLocal = (() => {
           try {
-            return (
-              localStorage.getItem(OFFLINE_MODE_KEY) === 'true' ||
-              localStorage.getItem(DEMO_MODE_KEY) === 'true'
-            );
+            return localStorage.getItem(OFFLINE_MODE_KEY) === 'true';
           } catch {
             return false;
           }
@@ -232,7 +272,6 @@ function MaloxieWorkspace({
       } else {
         setAuthError(null);
         setOfflineMode(false);
-        setDemoMode(false);
         try {
           localStorage.removeItem(OFFLINE_MODE_KEY);
           localStorage.removeItem(DEMO_MODE_KEY);
@@ -246,7 +285,7 @@ function MaloxieWorkspace({
       active = false;
       unsub();
     };
-  }, []);
+  }, [isDemo, license]);
 
   // Notify once when the service worker finishes caching assets for offline use
   useEffect(() => {
@@ -482,6 +521,55 @@ function MaloxieWorkspace({
 
   const uid = authUser?.uid;
 
+  // Automatically present customer onboarding once to brand-new users (empty workspace, not demo mode)
+  useEffect(() => {
+    if (!authReady || !syncReady || demoMode || showIntro) return;
+    if (!authUser && !offlineMode) return;
+    if (isOnboardingDone(uid)) return;
+
+    const hasExistingData =
+      state.isSampleData ||
+      state.weightLogs.length > 0 ||
+      state.measurementLogs.length > 0 ||
+      state.clothingSizes.length > 0 ||
+      state.wins.length > 0 ||
+      state.goals.targetWeightKg !== undefined ||
+      state.goals.heightCm !== undefined ||
+      Object.keys(state.goals.targetMeasurementsCm || {}).length > 0;
+
+    if (hasExistingData) {
+      markOnboardingDone(uid);
+      return;
+    }
+
+    // Small settle window when online so returning Firestore users don't flash onboarding before subcollections arrive
+    const delayMs =
+      authUser && (typeof navigator === 'undefined' || navigator.onLine) ? 550 : 120;
+    const timerId = window.setTimeout(() => {
+      if (!isOnboardingDone(uid)) {
+        setOnboardingOpen(true);
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(timerId);
+  }, [
+    authReady,
+    syncReady,
+    demoMode,
+    showIntro,
+    authUser,
+    offlineMode,
+    uid,
+    state.isSampleData,
+    state.weightLogs.length,
+    state.measurementLogs.length,
+    state.clothingSizes.length,
+    state.wins.length,
+    state.goals.targetWeightKg,
+    state.goals.heightCm,
+    state.goals.targetMeasurementsCm,
+  ]);
+
   const setUnitSystem = (unitSystem: UnitSystem) => {
     setState((prev) => ({ ...prev, unitSystem }));
     if (uid) void updateUnitSystemInDb(uid, unitSystem);
@@ -710,6 +798,47 @@ function MaloxieWorkspace({
     }
   };
 
+  const handleCompleteOnboarding = (payload: OnboardingPayload) => {
+    setUnitSystem(payload.unitSystem);
+
+    const nextGoals: GoalSettings = {
+      ...state.goals,
+      goalTitle: payload.goalTitle,
+      ...(payload.targetWeightKg !== undefined ? { targetWeightKg: payload.targetWeightKg } : {}),
+      ...(payload.heightCm !== undefined ? { heightCm: payload.heightCm } : {}),
+      ...(payload.targetDate !== undefined ? { targetDate: payload.targetDate } : {}),
+    };
+    handleUpdateGoals(nextGoals);
+
+    const today = todayIsoDate();
+    if (payload.startWeightKg !== undefined) {
+      handleAddWeight({
+        date: today,
+        weightKg: payload.startWeightKg,
+        cadence: 'weekly',
+        notes: 'Day 1 baseline from setup',
+      });
+    }
+
+    if (Object.keys(payload.measurementsCm).length > 0) {
+      handleAddMeasurement({
+        date: today,
+        valuesCm: payload.measurementsCm,
+        notes: 'Day 1 baseline from setup',
+      });
+    }
+
+    markOnboardingDone(uid);
+    setOnboardingOpen(false);
+    setActiveTab('overview');
+    setToastMessage('Setup complete — welcome to Maloxie!');
+  };
+
+  const handleSkipOnboarding = () => {
+    markOnboardingDone(uid);
+    setOnboardingOpen(false);
+  };
+
   const handleSwitchAccount = async () => {
     setSwitchingAccount(true);
     setAuthError(null);
@@ -741,7 +870,6 @@ function MaloxieWorkspace({
 
   const handleUseDemo = () => {
     try {
-      localStorage.setItem(DEMO_MODE_KEY, 'true');
       localStorage.removeItem(OFFLINE_MODE_KEY);
     } catch {
       // Ignore storage errors
@@ -749,19 +877,20 @@ function MaloxieWorkspace({
     setAuthError(null);
     setSyncError(null);
     setOfflineMode(false);
-    setDemoMode(true);
+    onEnterDemo();
   };
 
   const handleExitOfflineMode = () => {
     setMobileMenuOpen(false);
     setCheckInOpen(false);
     setOfflineMode(false);
-    setDemoMode(false);
     try {
       localStorage.removeItem(OFFLINE_MODE_KEY);
-      localStorage.removeItem(DEMO_MODE_KEY);
     } catch {
       // Ignore storage errors
+    }
+    if (demoMode) {
+      onExitDemoToPaywall();
     }
   };
 
@@ -769,12 +898,14 @@ function MaloxieWorkspace({
     setMobileMenuOpen(false);
     setCheckInOpen(false);
     setOfflineMode(false);
-    setDemoMode(false);
     try {
       localStorage.removeItem(OFFLINE_MODE_KEY);
-      localStorage.removeItem(DEMO_MODE_KEY);
     } catch {
       // Ignore storage errors
+    }
+    if (demoMode) {
+      onExitDemoToPaywall();
+      return;
     }
     await signOut(auth);
   };
@@ -896,21 +1027,58 @@ function MaloxieWorkspace({
             <div className="rounded-xl bg-white/5 border border-white/10 px-2.5 py-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-blue-200/65">Plan</span>
-                <span className="font-medium text-sky-200 truncate">{license.planName}</span>
+                <span className="font-medium text-sky-200 truncate">
+                  {demoMode
+                    ? 'Free Demo'
+                    : license
+                      ? license.planName
+                      : 'Maloxie Body'}
+                </span>
               </div>
+              {license?.cancelled && !demoMode && (
+                <p className="text-[10px] text-amber-200/85 leading-snug">
+                  Cancelled · active through paid period
+                </p>
+              )}
               <AppButton
                 variant="ghost"
                 size="xs"
                 fullWidth
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  onManageLicense();
+                  setSubscriptionModalOpen(true);
                 }}
               >
                 <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                <span>Manage / Switch License</span>
+                <span>Manage Subscription</span>
               </AppButton>
+              {!demoMode && (
+                <AppButton
+                  variant="ghost"
+                  size="xs"
+                  fullWidth
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onSwitchLicenseKey();
+                  }}
+                >
+                  <RefreshCw className="w-3 h-3 shrink-0" />
+                  <span>Switch License Key</span>
+                </AppButton>
+              )}
             </div>
+            <AppButton
+              variant="ghost"
+              size="xs"
+              fullWidth
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setOnboardingOpen(true);
+              }}
+            >
+              <Compass className="w-3.5 h-3.5 shrink-0" />
+              <span>Setup Guide</span>
+            </AppButton>
             <AppButton
               variant="ghost"
               size="xs"
@@ -1045,11 +1213,10 @@ function MaloxieWorkspace({
           <SignInScreen
             initialError={authError}
             onUseDemo={handleUseDemo}
-            onManageLicense={onManageLicense}
+            onManageLicense={() => setSubscriptionModalOpen(true)}
             onSignedIn={(user) => {
               setAuthError(null);
               setOfflineMode(false);
-              setDemoMode(false);
               try {
                 localStorage.removeItem(OFFLINE_MODE_KEY);
                 localStorage.removeItem(DEMO_MODE_KEY);
@@ -1142,12 +1309,12 @@ function MaloxieWorkspace({
                     <AppButton
                       variant="secondary"
                       size="sm"
-                      onClick={handleExitOfflineMode}
-                      aria-label={t.exitDemo}
+                      onClick={() => onExitDemoToPaywall()}
+                      aria-label="Subscribe or unlock with license key"
                       className="shrink-0"
                     >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      <span>{t.exitDemo}</span>
+                      <KeyRound className="w-4 h-4 shrink-0" />
+                      <span>Subscribe / Unlock</span>
                     </AppButton>
                   )}
                   <AppButton
@@ -1309,7 +1476,36 @@ function MaloxieWorkspace({
                 />
               </Suspense>
             )}
+
+            {/* Customer Onboarding Modal */}
+            {onboardingOpen && (
+              <Suspense fallback={null}>
+                <CustomerOnboardingModal
+                  isOpen={onboardingOpen}
+                  initialUnit={state.unitSystem}
+                  userName={authUser?.displayName}
+                  planName={license?.planName || 'Maloxie Body'}
+                  existingGoals={state.goals}
+                  onChangeUnit={setUnitSystem}
+                  onComplete={handleCompleteOnboarding}
+                  onSkip={handleSkipOnboarding}
+                />
+              </Suspense>
+            )}
           </>
+        )}
+
+        {/* Manage Subscription / Switch License Key Modal */}
+        {subscriptionModalOpen && (
+          <Suspense fallback={null}>
+            <SubscriptionModal
+              isOpen={subscriptionModalOpen}
+              license={license}
+              isDemo={demoMode}
+              onClose={() => setSubscriptionModalOpen(false)}
+              onSwitchLicenseKey={onSwitchLicenseKey}
+            />
+          </Suspense>
         )}
 
         {/* Metallic Paint Logo Intro (shown after sign-in or entering demo/offline) */}
@@ -1397,10 +1593,13 @@ export default function App() {
         )}
 
         <LicenseGate>
-          {({ license, manageLicense }) => (
+          {({ license, isDemo, switchLicenseKey, enterDemo, exitDemoToPaywall }) => (
             <MaloxieWorkspace
               license={license}
-              onManageLicense={manageLicense}
+              isDemo={isDemo}
+              onSwitchLicenseKey={switchLicenseKey}
+              onEnterDemo={enterDemo}
+              onExitDemoToPaywall={exitDemoToPaywall}
               reduceEffects={reduceEffects}
               setReduceEffects={setReduceEffects}
             />

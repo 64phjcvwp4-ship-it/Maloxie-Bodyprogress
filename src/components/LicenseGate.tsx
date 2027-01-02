@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyRound, Loader2, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Lock,
+  Mail,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import {
   LICENSE_SUPPORT_EMAIL,
+  SUBSCRIPTION_PLANS,
   StoredLicense,
   clearStoredLicense,
   isWithinOfflineGrace,
@@ -14,10 +24,15 @@ import { AnimatedContent } from './ui/animated-content';
 import { AppButton } from './ui/app-button';
 import { MaloxieLogoMark } from './ui/maloxie-logo';
 
+const DEMO_MODE_KEY = 'maloxie_demo_mode_v1';
+
 interface LicenseGateProps {
   children: (ctx: {
-    license: StoredLicense;
-    manageLicense: () => void;
+    license: StoredLicense | null;
+    isDemo: boolean;
+    switchLicenseKey: () => void;
+    enterDemo: () => void;
+    exitDemoToPaywall: () => void;
   }) => React.ReactNode;
 }
 
@@ -25,10 +40,17 @@ const POLL_INTERVAL_MS = 60 * 60 * 1000; // Check hourly whether 24h silent re-c
 
 export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   const [license, setLicense] = useState<StoredLicense | null>(() => loadStoredLicense());
+  const [isDemo, setIsDemo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DEMO_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [checkingStartup, setCheckingStartup] = useState<boolean>(() => {
     const stored = loadStoredLicense();
     if (!stored) return false;
-    // Block startup only if outside the 7-day offline grace window
+    // Block startup only if outside the brief offline grace window
     return !isWithinOfflineGrace(stored);
   });
   const [lockedReason, setLockedReason] = useState<string | null>(null);
@@ -46,6 +68,12 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
       clearStoredLicense();
       setLicense(null);
     }
+    setIsDemo(false);
+    try {
+      localStorage.removeItem(DEMO_MODE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setLockedReason(reason);
     setCheckingStartup(false);
     setOfflineBanner(null);
@@ -60,16 +88,17 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
 
       checkingRef.current = true;
       try {
-        const result = await verifyLicenseWithServer(target.licenseKey, false);
-        // Ignore stale result if the user switched/cleared their license mid-flight
+        const result = await verifyLicenseWithServer(target.licenseKey);
+        // Ignore stale result if the user switched/cleared their key mid-flight
         if (licenseRef.current?.licenseKey !== target.licenseKey) return;
 
         if (result.status === 'valid') {
           const updated: StoredLicense = {
             licenseKey: target.licenseKey,
             planName: result.planName,
-            isSubscription: result.isSubscription,
-            lastVerifiedAt: Date.now(),
+            priceLabel: result.priceLabel,
+            cancelled: result.cancelled,
+            lastChecked: Date.now(),
           };
           saveStoredLicense(updated);
           setLicense(updated);
@@ -81,12 +110,12 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
         } else {
           if (isWithinOfflineGrace(target)) {
             setOfflineBanner(
-              'Offline grace active — your license will re-verify automatically when online.'
+              'Offline grace active — your monthly subscription will re-verify automatically when online.'
             );
             setCheckingStartup(false);
           } else {
             lockWithReason(
-              'It has been more than 7 days since your last online license check. Please reconnect to verify your license key.',
+              'Please reconnect to the internet to confirm your active monthly subscription.',
               false
             );
           }
@@ -110,12 +139,12 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
     if (!isOnline) {
       if (isWithinOfflineGrace(stored)) {
         setOfflineBanner(
-          'Offline mode — license verified within the last 7 days.'
+          'Offline mode — subscription verified within the last 3 days.'
         );
         setCheckingStartup(false);
       } else {
         lockWithReason(
-          'It has been more than 7 days since your last online license check. Please reconnect to the internet to continue.',
+          'Please reconnect to the internet to confirm your active monthly subscription.',
           false
         );
       }
@@ -143,7 +172,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (!isWithinOfflineGrace(current)) {
           lockWithReason(
-            'It has been more than 7 days since your last online license check. Please reconnect to the internet to continue.',
+            'Please reconnect to the internet to confirm your active monthly subscription.',
             false
           );
         }
@@ -172,15 +201,22 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
     setLockedReason(null);
     setSubmitting(true);
     try {
-      const result = await verifyLicenseWithServer(trimmed, true);
+      const result = await verifyLicenseWithServer(trimmed);
       if (result.status === 'valid') {
         const next: StoredLicense = {
           licenseKey: trimmed,
           planName: result.planName,
-          isSubscription: result.isSubscription,
-          lastVerifiedAt: Date.now(),
+          priceLabel: result.priceLabel,
+          cancelled: result.cancelled,
+          lastChecked: Date.now(),
         };
         saveStoredLicense(next);
+        try {
+          localStorage.removeItem(DEMO_MODE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+        setIsDemo(false);
         setLicense(next);
         setKeyInput('');
         setLockedReason(null);
@@ -203,13 +239,39 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
     }
   };
 
-  const handleManageLicense = useCallback(() => {
+  const handleSwitchLicenseKey = useCallback(() => {
     clearStoredLicense();
     setLicense(null);
+    setIsDemo(false);
+    try {
+      localStorage.removeItem(DEMO_MODE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setKeyInput('');
     setLockedReason(null);
     setOfflineBanner(null);
     setCheckingStartup(false);
+  }, []);
+
+  const handleEnterDemo = useCallback(() => {
+    try {
+      localStorage.setItem(DEMO_MODE_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setLockedReason(null);
+    setIsDemo(true);
+  }, []);
+
+  const handleExitDemoToPaywall = useCallback(() => {
+    try {
+      localStorage.removeItem(DEMO_MODE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setIsDemo(false);
+    setLockedReason(null);
   }, []);
 
   if (checkingStartup) {
@@ -217,7 +279,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
       <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-6">
         <div className="glass-board-hero rounded-2xl px-6 py-5 flex items-center gap-3 text-sm text-blue-100/90">
           <Loader2 className="w-4 h-4 text-sky-300 animate-spin shrink-0" />
-          <span>Verifying your Maloxie license...</span>
+          <span>Verifying your monthly subscription...</span>
         </div>
       </div>
     );
@@ -226,125 +288,202 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   const graceExpiredLock =
     Boolean(license) && !isWithinOfflineGrace(license!) && Boolean(lockedReason);
 
-  if (!license || graceExpiredLock) {
+  const showPaywall = (!license || graceExpiredLock) && !isDemo;
+
+  if (showPaywall) {
     return (
       <div className="relative z-20 min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
-        <AnimatedContent distance={32} duration={0.65} delay={0.04} className="w-full max-w-md">
-          <div className="glass-board-hero rounded-2xl p-6 sm:p-8 space-y-5">
-            {/* Brand Lockup */}
-            <div className="flex items-center gap-4 select-none">
-              <MaloxieLogoMark className="h-14 w-auto max-w-[78px]" />
-              <div>
-                <h1 className="font-display font-bold text-3xl tracking-tight text-white">
-                  Maloxie
-                </h1>
-                <p className="text-xs text-blue-200/75">Body Progress Studio</p>
-              </div>
-            </div>
+        <AnimatedContent
+          distance={28}
+          duration={0.6}
+          delay={0.04}
+          className="w-full max-w-4xl"
+        >
+          <div className="glass-board-hero rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            {/* Left Zone: Brand, License Unlock, Free Demo */}
+            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-5">
+              <div className="space-y-5">
+                {/* Brand Lockup */}
+                <div className="flex items-center gap-4 select-none">
+                  <MaloxieLogoMark className="h-13 w-auto max-w-[74px]" />
+                  <div>
+                    <h1 className="font-display font-bold text-3xl tracking-tight text-white">
+                      Maloxie Body
+                    </h1>
+                    <p className="text-xs text-blue-200/75">
+                      Monthly subscription required for saved data & cloud sync
+                    </p>
+                  </div>
+                </div>
 
-            {/* Prompt */}
-            <div className="space-y-1.5 border-t border-white/12 pt-4">
-              <div className="flex items-center gap-2 text-sky-300 text-xs font-medium">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>License Required</span>
-              </div>
-              <h2 className="font-display font-semibold text-lg text-white">
-                Unlock your app
-              </h2>
-              <p className="text-sm text-blue-100/80 leading-relaxed">
-                Enter the license key from your Gumroad receipt email to activate and unlock Maloxie on this device.
-              </p>
-            </div>
+                <div className="space-y-1.5 border-t border-white/12 pt-4">
+                  <div className="flex items-center gap-2 text-sky-300 text-xs font-medium">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Active Monthly Subscription</span>
+                  </div>
+                  <h2 className="font-display font-semibold text-xl text-white">
+                    Unlock with your license key
+                  </h2>
+                  <p className="text-sm text-blue-100/80 leading-relaxed">
+                    Already subscribed? Paste the license key from your Gumroad receipt email to access your private logs, photos, and goals.
+                  </p>
+                </div>
 
-            {/* Error / Status Banner */}
-            {lockedReason && (
-              <div
-                role="alert"
-                className="rounded-xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs sm:text-sm text-rose-100 leading-relaxed"
-              >
-                {lockedReason}
-              </div>
-            )}
+                {/* Error / Status Banner */}
+                {lockedReason && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs sm:text-sm text-rose-100 leading-relaxed"
+                  >
+                    {lockedReason}
+                  </div>
+                )}
 
-            {/* Quick Retry for Saved Key Past 7-Day Grace */}
-            {graceExpiredLock && license && (
-              <div className="rounded-xl bg-white/6 border border-white/12 px-4 py-3 space-y-2.5">
-                <p className="text-xs text-blue-100/80">
-                  Saved plan: <span className="font-semibold text-white">{license.planName}</span>
-                </p>
-                <div className="flex gap-2">
+                {/* Quick Retry for Saved Key Past Offline Grace */}
+                {graceExpiredLock && license && (
+                  <div className="glass-subcard rounded-xl px-4 py-3 space-y-2.5">
+                    <p className="text-xs text-blue-100/80">
+                      Saved plan:{' '}
+                      <span className="font-semibold text-white">
+                        {license.planName}
+                        {license.priceLabel ? ` · ${license.priceLabel}` : ''}
+                      </span>
+                    </p>
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      fullWidth
+                      disabled={retryingSaved || submitting}
+                      onClick={() => void handleRetrySavedLicense()}
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 shrink-0 ${retryingSaved ? 'animate-spin' : ''}`}
+                      />
+                      <span>{retryingSaved ? 'Checking...' : 'Re-verify Saved Key'}</span>
+                    </AppButton>
+                  </div>
+                )}
+
+                {/* License Key Form */}
+                <form onSubmit={(e) => void handleUnlockSubmit(e)} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="subscription-license-input"
+                      className="flex items-center gap-1.5 text-xs font-medium text-blue-100/85 mb-1.5"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                      <span>License Key</span>
+                    </label>
+                    <input
+                      id="subscription-license-input"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                      disabled={submitting}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 transition-colors"
+                    />
+                  </div>
+
+                  <AppButton
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    disabled={submitting || !keyInput.trim()}
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Verifying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>Unlock</span>
+                      </>
+                    )}
+                  </AppButton>
+                </form>
+
+                {/* Free Demo Option (Sample data only) */}
+                <div className="pt-1">
                   <AppButton
                     variant="secondary"
-                    size="sm"
+                    size="md"
                     fullWidth
-                    disabled={retryingSaved || submitting}
-                    onClick={() => void handleRetrySavedLicense()}
+                    disabled={submitting}
+                    onClick={handleEnterDemo}
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 shrink-0 ${retryingSaved ? 'animate-spin' : ''}`}
-                    />
-                    <span>{retryingSaved ? 'Checking...' : 'Re-verify Saved Key'}</span>
+                    <Play className="w-4 h-4 shrink-0" />
+                    <span>Try Free Demo (Sample Data)</span>
                   </AppButton>
                 </div>
               </div>
-            )}
 
-            {/* License Key Form */}
-            <form onSubmit={(e) => void handleUnlockSubmit(e)} className="space-y-3.5">
-              <div>
-                <label
-                  htmlFor="gumroad-license-input"
-                  className="flex items-center gap-1.5 text-xs font-medium text-blue-100/85 mb-1.5"
+              {/* Support Email Footer */}
+              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-200/65">
+                <span>Need billing help?</span>
+                <a
+                  href={`mailto:${LICENSE_SUPPORT_EMAIL}?subject=${encodeURIComponent('Maloxie Body Subscription Help')}`}
+                  className="inline-flex items-center gap-1.5 font-medium text-sky-300 hover:text-sky-200 transition-colors"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  <span>Gumroad License Key</span>
-                </label>
-                <input
-                  id="gumroad-license-input"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value)}
-                  disabled={submitting}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white/8 border border-white/15 text-white placeholder:text-blue-200/40 rounded-xl font-mono-num focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 transition-colors"
-                />
+                  <Mail className="w-3.5 h-3.5 shrink-0" />
+                  <span>{LICENSE_SUPPORT_EMAIL}</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Right Zone: Monthly Subscription Plans */}
+            <div className="lg:col-span-6 p-6 sm:p-8 border-t lg:border-t-0 lg:border-l border-white/12 bg-slate-950/25 flex flex-col justify-between gap-4">
+              <div className="space-y-1.5">
+                <h3 className="font-display font-semibold text-lg text-white">
+                  Choose a monthly plan
+                </h3>
+                <p className="text-xs text-blue-200/75 leading-relaxed">
+                  Subscribe securely on Gumroad. Cancel anytime — access continues through the end of your paid month.
+                </p>
               </div>
 
-              <AppButton
-                type="submit"
-                variant="primary"
-                size="md"
-                fullWidth
-                disabled={submitting || !keyInput.trim()}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>Verifying...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>Unlock App</span>
-                  </>
-                )}
-              </AppButton>
-            </form>
+              <div className="space-y-3 flex-1 flex flex-col justify-center">
+                {SUBSCRIPTION_PLANS.map((plan) => (
+                  <div
+                    key={plan.id}
+                    className={`rounded-xl p-4 border transition-colors ${
+                      plan.highlight
+                        ? 'bg-sky-500/12 border-sky-300/40'
+                        : 'bg-white/5 border-white/12'
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h4 className="font-display font-semibold text-base text-white">
+                        {plan.name}
+                      </h4>
+                      <span className="font-mono-num font-semibold text-sm text-sky-200 whitespace-nowrap shrink-0">
+                        {plan.price}
+                      </span>
+                    </div>
+                    <p className="text-xs text-blue-100/75 mt-1 leading-relaxed">
+                      {plan.description}
+                    </p>
+                    <a
+                      href={plan.checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex items-center justify-center gap-2 w-full min-h-[42px] px-4 py-2 text-xs font-semibold rounded-xl bg-white/10 hover:bg-sky-400/25 border border-white/15 hover:border-sky-300/50 text-white transition-colors whitespace-nowrap"
+                    >
+                      <span>Subscribe — {plan.price}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                ))}
+              </div>
 
-            {/* Support Email Footer */}
-            <div className="pt-4 border-t border-white/10 text-center space-y-1">
-              <p className="text-xs text-blue-200/65">
-                Need help finding your key or switching devices?
+              <p className="text-[11px] text-blue-200/60 leading-relaxed">
+                Standalone Maloxie Forge keys do not unlock Maloxie Body. Use All-Access Monthly for all 5 apps plus Forge.
               </p>
-              <a
-                href={`mailto:${LICENSE_SUPPORT_EMAIL}?subject=${encodeURIComponent('Maloxie License Help')}`}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-300 hover:text-sky-200 transition-colors"
-              >
-                <Mail className="w-3.5 h-3.5 shrink-0" />
-                <span>{LICENSE_SUPPORT_EMAIL}</span>
-              </a>
             </div>
           </div>
         </AnimatedContent>
@@ -354,18 +493,17 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
 
   return (
     <>
-      {offlineBanner && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="sr-only"
-        >
+      {offlineBanner && !isDemo && (
+        <div role="status" aria-live="polite" className="sr-only">
           {offlineBanner}
         </div>
       )}
       {children({
-        license,
-        manageLicense: handleManageLicense,
+        license: isDemo ? null : license,
+        isDemo,
+        switchLicenseKey: handleSwitchLicenseKey,
+        enterDemo: handleEnterDemo,
+        exitDemoToPaywall: handleExitDemoToPaywall,
       })}
     </>
   );

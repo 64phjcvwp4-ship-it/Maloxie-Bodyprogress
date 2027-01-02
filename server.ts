@@ -11,46 +11,46 @@ const GUMROAD_VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 const GUMROAD_TIMEOUT_MS = 10_000;
 const MAX_LICENSE_KEY_LENGTH = 200;
 
-interface AllowedProduct {
+interface AllowedSubscriptionPlan {
   readonly id: string;
   readonly label: string;
-  readonly isSubscription: boolean;
-  readonly maxUses: number;
+  readonly priceLabel: string;
 }
 
-const ALLOWED_PRODUCTS: readonly AllowedProduct[] = [
+const ALLOWED_SUBSCRIPTION_PLANS: readonly AllowedSubscriptionPlan[] = [
   {
-    id: 'fZAydQbapz1le2IQR2dZ9w==',
-    label: 'Body Progress',
-    isSubscription: false,
-    maxUses: 3,
+    id: 'kc4SBrOqtKjEfDe16bmPeA==',
+    label: 'Maloxie Body',
+    priceLabel: '$3.33/mo',
   },
   {
     id: 'Pf_gKi4l-4WOXY_g7O4lnQ==',
     label: 'All 5 Apps Monthly',
-    isSubscription: true,
-    maxUses: 18,
+    priceLabel: '$13/mo',
   },
   {
     id: 'dZWTbmLNHnCwENImfaXOdA==',
     label: 'All-Access Monthly',
-    isSubscription: true,
-    maxUses: 21,
+    priceLabel: '$20/mo',
   },
 ];
 
+// Explicitly rejected standalone product ID that does not include Maloxie Body
+const REJECTED_FORGE_STANDALONE_ID = 'OQi8FwmE5SMYj6sqoY18Mw==';
+
 interface GumroadPurchase {
+  product_id?: string | null;
   email?: string | null;
   refunded?: boolean;
   chargebacked?: boolean;
   subscription_failed_at?: string | null;
   subscription_ended_at?: string | null;
   subscription_cancelled_at?: string | null;
+  current_period_ends_at?: string | null;
 }
 
 interface GumroadVerifyResponse {
   success?: boolean;
-  uses?: number;
   purchase?: GumroadPurchase;
   message?: string;
 }
@@ -82,10 +82,13 @@ function isRateLimited(ip: string): boolean {
   return existing.count > RATE_LIMIT_MAX_REQUESTS;
 }
 
+function isNonEmptyTimestamp(val: unknown): val is string {
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
 async function callGumroadVerify(
   productId: string,
-  licenseKey: string,
-  incrementUses: boolean
+  licenseKey: string
 ): Promise<{ status: number; data: GumroadVerifyResponse }> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), GUMROAD_TIMEOUT_MS);
@@ -94,7 +97,7 @@ async function callGumroadVerify(
     const body = new URLSearchParams({
       product_id: productId,
       license_key: licenseKey,
-      increment_uses_count: incrementUses ? 'true' : 'false',
+      increment_uses_count: 'false',
     });
 
     const response = await fetch(GUMROAD_VERIFY_URL, {
@@ -138,12 +141,10 @@ async function startServer() {
     }
 
     const rawKey = req.body?.licenseKey;
-    const isActivation = req.body?.isActivation === true;
-
     if (typeof rawKey !== 'string') {
       res.status(400).json({
         valid: false,
-        reason: 'Please enter your Gumroad license key.',
+        reason: 'Please enter the license key from your Gumroad receipt email.',
       });
       return;
     }
@@ -152,7 +153,7 @@ async function startServer() {
     if (!licenseKey) {
       res.status(400).json({
         valid: false,
-        reason: 'Please enter your Gumroad license key.',
+        reason: 'Please enter the license key from your Gumroad receipt email.',
       });
       return;
     }
@@ -160,17 +161,17 @@ async function startServer() {
     if (licenseKey.length > MAX_LICENSE_KEY_LENGTH) {
       res.status(400).json({
         valid: false,
-        reason: 'The license key entered is invalid. Please check your Gumroad receipt email.',
+        reason: 'The license key entered is invalid. Please check your Gumroad subscription receipt.',
       });
       return;
     }
 
-    let matchedProduct: AllowedProduct | null = null;
+    let matchedPlan: AllowedSubscriptionPlan | null = null;
     let matchedData: GumroadVerifyResponse | null = null;
 
-    for (const product of ALLOWED_PRODUCTS) {
+    for (const plan of ALLOWED_SUBSCRIPTION_PLANS) {
       try {
-        const result = await callGumroadVerify(product.id, licenseKey, false);
+        const result = await callGumroadVerify(plan.id, licenseKey);
 
         if (result.status >= 500) {
           res.status(503).json({
@@ -181,7 +182,7 @@ async function startServer() {
         }
 
         if (result.data.success === true) {
-          matchedProduct = product;
+          matchedPlan = plan;
           matchedData = result.data;
           break;
         }
@@ -194,20 +195,43 @@ async function startServer() {
       }
     }
 
-    if (!matchedProduct || !matchedData) {
+    if (!matchedPlan || !matchedData) {
       res.status(403).json({
         valid: false,
-        reason: 'Invalid license key for Maloxie. Please check your Gumroad receipt email.',
+        reason:
+          'This key does not match an active Maloxie Body monthly subscription. Maloxie Body requires a monthly subscription (standalone Maloxie Forge and unrecognised keys are not accepted).',
       });
       return;
     }
 
     const purchase: GumroadPurchase = matchedData.purchase ?? {};
 
+    // Defensive check against Forge standalone or mismatched product IDs
+    if (purchase.product_id === REJECTED_FORGE_STANDALONE_ID) {
+      res.status(403).json({
+        valid: false,
+        reason:
+          'This license key is for Maloxie Forge standalone and does not include Maloxie Body. Subscribe to Maloxie Body or All-Access Monthly to unlock.',
+      });
+      return;
+    }
+
+    if (
+      typeof purchase.product_id === 'string' &&
+      purchase.product_id.trim().length > 0 &&
+      purchase.product_id !== matchedPlan.id
+    ) {
+      res.status(403).json({
+        valid: false,
+        reason: 'This license key does not match an eligible Maloxie Body monthly subscription.',
+      });
+      return;
+    }
+
     if (purchase.refunded === true) {
       res.status(403).json({
         valid: false,
-        reason: 'This license key has been refunded and can no longer be used.',
+        reason: 'This subscription has been refunded. Please resubscribe to regain access.',
       });
       return;
     }
@@ -215,73 +239,36 @@ async function startServer() {
     if (purchase.chargebacked === true) {
       res.status(403).json({
         valid: false,
-        reason: 'This license key has been revoked due to a chargeback.',
+        reason: 'This subscription has been revoked due to a chargeback.',
       });
       return;
     }
 
-    if (matchedProduct.isSubscription) {
-      if (purchase.subscription_failed_at !== null && purchase.subscription_failed_at !== undefined) {
+    if (isNonEmptyTimestamp(purchase.subscription_failed_at)) {
+      res.status(403).json({
+        valid: false,
+        reason:
+          'Your monthly subscription payment failed. Please update your billing details on Gumroad to restore access.',
+      });
+      return;
+    }
+
+    if (isNonEmptyTimestamp(purchase.subscription_ended_at)) {
+      res.status(403).json({
+        valid: false,
+        reason: 'Your monthly subscription has ended. Please resubscribe to continue using Maloxie Body.',
+      });
+      return;
+    }
+
+    const isCancelled = isNonEmptyTimestamp(purchase.subscription_cancelled_at);
+    if (isCancelled && isNonEmptyTimestamp(purchase.current_period_ends_at)) {
+      const periodEndMs = new Date(purchase.current_period_ends_at).getTime();
+      if (!Number.isNaN(periodEndMs) && periodEndMs <= Date.now()) {
         res.status(403).json({
           valid: false,
           reason:
-            'Your subscription payment failed. Please update your billing details on Gumroad to restore access.',
-        });
-        return;
-      }
-
-      if (purchase.subscription_ended_at !== null && purchase.subscription_ended_at !== undefined) {
-        const endedAtMs = new Date(purchase.subscription_ended_at).getTime();
-        if (!Number.isNaN(endedAtMs) && endedAtMs <= Date.now()) {
-          res.status(403).json({
-            valid: false,
-            reason: 'Your subscription has ended. Please renew on Gumroad to keep using Maloxie.',
-          });
-          return;
-        }
-      }
-    }
-
-    if (typeof matchedData.uses === 'number') {
-      if (isActivation && matchedData.uses >= matchedProduct.maxUses) {
-        res.status(403).json({
-          valid: false,
-          reason: 'Activation limit reached for this license key.',
-        });
-        return;
-      }
-      if (!isActivation && matchedData.uses > matchedProduct.maxUses) {
-        res.status(403).json({
-          valid: false,
-          reason: 'Activation limit reached for this license key.',
-        });
-        return;
-      }
-    }
-
-    if (isActivation) {
-      try {
-        const activationResult = await callGumroadVerify(matchedProduct.id, licenseKey, true);
-
-        if (activationResult.status >= 500) {
-          res.status(503).json({
-            valid: false,
-            reason: 'Unable to finish activating your license right now. Please try again shortly.',
-          });
-          return;
-        }
-
-        if (activationResult.data.success !== true) {
-          res.status(403).json({
-            valid: false,
-            reason: 'Could not activate this license key. Please double-check it or contact support.',
-          });
-          return;
-        }
-      } catch {
-        res.status(503).json({
-          valid: false,
-          reason: 'Unable to reach Gumroad to complete activation. Please try again.',
+            'Your cancelled subscription period has ended. Please resubscribe to keep using Maloxie Body.',
         });
         return;
       }
@@ -289,8 +276,9 @@ async function startServer() {
 
     res.status(200).json({
       valid: true,
-      planName: matchedProduct.label,
-      isSubscription: matchedProduct.isSubscription,
+      planName: matchedPlan.label,
+      priceLabel: matchedPlan.priceLabel,
+      cancelled: isCancelled,
       email: typeof purchase.email === 'string' ? purchase.email : null,
     });
   });
@@ -318,7 +306,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Maloxie server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Maloxie Body server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
